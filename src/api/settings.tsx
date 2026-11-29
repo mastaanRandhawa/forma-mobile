@@ -154,7 +154,7 @@ export const PRESETS: Preset[] = [
 ];
 
 // ── storage ─────────────────────────────────────────────────────────────────
-async function loadLocalPrefs(): Promise<SettingsBundle["prefs"] | null> {
+export async function loadLocalPrefs(): Promise<SettingsBundle["prefs"] | null> {
   try {
     const raw = await AsyncStorage.getItem(LS_KEY);
     if (!raw) return null;

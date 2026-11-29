@@ -28,6 +28,7 @@ import { ToastHost } from "@/components/ui/toast";
 import { OfflineBanner } from "@/components/offline-banner";
 import { configureNotifications, onNotificationTap, syncWorkoutReminders } from "@/lib/reminders";
 import { loadDevicePrefs } from "@/lib/device-prefs";
+import { useNotificationSync } from "@/lib/use-notification-sync";
 import { motion } from "@/lib/motion";
 import { EASE_LUXURY } from "@/lib/ease";
 import Animated, { useAnimatedStyle, useSharedValue, withSequence, withTiming } from "react-native-reanimated";
@@ -52,6 +53,8 @@ function AuthGate() {
   const router = useRouter();
   const prefs = usePrefs();
   const ready = status === "authed" && !!user?.onboardingCompletedAt;
+
+  useNotificationSync(ready);
 
   // notification taps → route
   useEffect(() => {
