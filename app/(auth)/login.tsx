@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { emailError } from "@/lib/validate";
 import { Pressable, View } from "react-native";
 import { Link } from "expo-router";
 import { auth } from "@/api/client";
@@ -16,9 +17,14 @@ export default function Login() {
   const [show, setShow] = useState(false);
   const [remember, setRemember] = useState(true);
   const [pending, setPending] = useState(false);
+  const [emailTouched, setEmailTouched] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   async function submit() {
+    // the keyboard's return key reaches here even while the button is disabled
+    if (pending) return;
+    if (!email.trim() || !password) return setError("Enter your email and password.");
+    if (emailError(email)) return setError(emailError(email));
     setPending(true);
     setError(null);
     try {
@@ -42,7 +48,7 @@ export default function Login() {
         </View>
       }
     >
-      <Field label="email" value={email} onChangeText={setEmail} autoCapitalize="none" autoComplete="email" keyboardType="email-address" textContentType="emailAddress" />
+      <Field label="email" value={email} onChangeText={setEmail} autoCapitalize="none" autoComplete="email" keyboardType="email-address" textContentType="emailAddress" error={emailTouched ? emailError(email) : null} onBlur={() => setEmailTouched(true)} />
       <Field
         label="password"
         value={password}
@@ -68,7 +74,7 @@ export default function Login() {
         </Link>
       </View>
       {error ? <Text variant="meta" color="danger">{error}</Text> : null}
-      <Button label="Sign in" onPress={submit} loading={pending} disabled={!email || !password} />
+      <Button label="Sign in" onPress={submit} loading={pending} disabled={!email || !password || !!emailError(email)} />
     </AuthShell>
   );
 }

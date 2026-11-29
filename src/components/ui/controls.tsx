@@ -60,7 +60,7 @@ export function Button({ label, onPress, variant = "primary", size = "md", loadi
 type FieldProps = TextInputProps & { label: string; error?: string | null; right?: ReactNode };
 
 /** Recessed input well. The ring eases to the accent on focus; errors shake once. */
-export function Field({ label, error, right, style, ...rest }: FieldProps) {
+export function Field({ label, error, right, style, onFocus, onBlur, ...rest }: FieldProps) {
   useTheme();
   const [focus, setFocus] = useState(false);
   const f = useSharedValue(0);
@@ -89,8 +89,8 @@ export function Field({ label, error, right, style, ...rest }: FieldProps) {
             <TextInput
               placeholderTextColor={colors.textTertiary}
               selectionColor={colors.pink}
-              onFocus={() => setFocus(true)}
-              onBlur={() => setFocus(false)}
+              onFocus={(e) => { setFocus(true); onFocus?.(e); }}
+              onBlur={(e) => { setFocus(false); onBlur?.(e); }}
               style={[{ flex: 1, height: 52, paddingHorizontal: 16, color: colors.textPrimary, fontFamily: fonts.regular, fontSize: 16 }, style]}
               {...rest}
             />

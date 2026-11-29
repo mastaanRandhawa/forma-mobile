@@ -13,7 +13,7 @@ import { swatchColors } from "@/lib/swatch";
 import { colors, fonts, radius } from "@/theme/tokens";
 import { Atmosphere, FocusScene } from "@/components/ui/screen";
 import { Button, Chip } from "@/components/ui/controls";
-import { ActionMenu, Card, ErrorState, Sheet, Skel, SliderBar } from "@/components/ui/extra";
+import { ActionMenu, Card, ErrorState, InlineError, Sheet, Skel, SliderBar } from "@/components/ui/extra";
 import { toast } from "@/components/ui/toast";
 import { KaiOrb, coachMood } from "@/components/ui/kai-orb";
 import { Label, Text } from "@/components/ui/text";
@@ -119,6 +119,8 @@ export default function TrainerTab() {
     return () => clearTimeout(t);
   }, [thread, typing]);
 
+  const [generating, setGenerating] = useState(false);
+
   async function send(text: string) {
     const body = text.trim();
     if (!body || typing) return;
@@ -130,6 +132,8 @@ export default function TrainerTab() {
       const turn = await api.chat.send(body);
       setThread((t) => [...t, { ...toMsg(turn.trainerMessage), isProgram: intent && looksLikeProgram(turn.trainerMessage.content) }]);
     } catch (e) {
+      // put the message back so it can be sent again without retyping
+      setDraft((cur) => cur || body);
       setThread((t) => [...t, { id: `e${Date.now()}`, from: "trainer", text: errorMessage(e as Error), time: timeLabel() }]);
     } finally {
       setTyping(false);
@@ -142,8 +146,8 @@ export default function TrainerTab() {
       await api.programs.generate({ name: userMsg?.text.slice(0, 60) ?? `${name}'s program`, daysPerWeek: 4 });
       setSaved((s) => new Set([...s, m.id]));
       invalidateResource("programs-list");
-    } catch {
-      /* ignore */
+    } catch (e) {
+      toast.error(`Couldn't save the program. ${errorMessage(e as Error)}`);
     }
   }
 
@@ -318,18 +322,18 @@ export default function TrainerTab() {
       />
 
       <Sheet visible={showInsights} onClose={() => setShowInsights(false)} title="Coaching insights">
-        {(insights.data ?? []).length === 0 ? <Text color="secondary">No insights yet. Keep training and your coach will have something to say.</Text> : null}
+        {insights.error && !insights.data ? <InlineError message={errorMessage(insights.error)} onRetry={insights.refetch} /> : (insights.data ?? []).length === 0 ? <Text color="secondary">No insights yet. Keep training and your coach will have something to say.</Text> : null}
         {(insights.data ?? []).filter((i) => !i.dismissedAt).map((i) => (
           <Card key={i.id} style={{ marginBottom: 0 }}>
             <Label>{i.category.toUpperCase()}</Label>
             <Text variant="heading" style={{ fontSize: 17, marginVertical: 4 }}>{i.title}</Text>
             <Text color="secondary">{i.body}</Text>
             <View style={{ flexDirection: "row", gap: 8, marginTop: 10 }}>
-              <Chip label="Dismiss" onPress={async () => { await api.trainer.dismissInsight(i.id).catch(() => {}); insights.refetch(); }} />
+              <Chip label="Dismiss" onPress={async () => { try { await api.trainer.dismissInsight(i.id); insights.refetch(); } catch (e) { toast.error(errorMessage(e as Error)); } }} />
             </View>
           </Card>
         ))}
-        <Button label="Generate new insights" variant="ghost" onPress={async () => { await api.trainer.generateInsights().catch(() => {}); insights.refetch(); }} />
+        <Button label="Generate new insights" variant="ghost" loading={generating} onPress={async () => { setGenerating(true); try { await api.trainer.generateInsights(); insights.refetch(); } catch (e) { toast.error(errorMessage(e as Error)); } finally { setGenerating(false); } }} />
       </Sheet>
     </FocusScene>
   );

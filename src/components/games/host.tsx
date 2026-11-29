@@ -5,14 +5,16 @@
  * sends you back to your set. A run cut off by the end of rest isn't scored.
  */
 import { useCallback, useEffect, useRef, useState, type ComponentType } from "react";
-import { View } from "react-native";
+import { Alert, AppState, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
 import { useActiveUI } from "@/lib/active-session";
-import { addRestSeconds, dailyChallenge, GAME_MAP, recordRun, useGameStats, type GameId, type PlayResult } from "@/lib/games";
+import { addRestSeconds, dailyChallenge, GAME_MAP, markSeen, recordRun, resetBest, useGameStats, useSeen, type GameId, type PlayResult } from "@/lib/games";
 import { useTheme } from "@/theme/theme-provider";
 import { colors, radius } from "@/theme/tokens";
 import { Button, ProgressBar } from "@/components/ui/controls";
+import { PressScale } from "@/components/ui/pressable";
+import { HowToPlay } from "./tutorial";
 import { RaisedSurface } from "@/components/ui/surface";
 import { Label, Num, Text } from "@/components/ui/text";
 import { PlateRush } from "./plate-rush";
@@ -23,6 +25,8 @@ import { Breathe } from "./breathe";
 /** A game unmounts the moment rest runs out, which stops its timers. */
 export interface GameProps {
   onDone: (score: number, detail?: string) => void;
+  /** true while the help sheet is open or the app is in the background: freeze every timer */
+  paused: boolean;
 }
 
 const PLAY: Record<GameId, ComponentType<GameProps>> = { plates: PlateRush, reflex: Reflex, muscles: MuscleMatch, breathe: Breathe };
@@ -74,6 +78,24 @@ export function GameHost({ id, rest }: Props) {
   const { left, total } = useRestLeft(rest?.sessionId);
   const restOver = !!rest && left !== null && left <= 0;
 
+  // how-to-play: opens itself the first time, and from the "?" after that
+  const seen = useSeen(id);
+  const [help, setHelp] = useState(false);
+  const firstTime = seen === false;
+  const helpOpen = (help || firstTime) && !restOver;
+  const closeHelp = () => {
+    setHelp(false);
+    markSeen(id);
+  };
+
+  const [away, setAway] = useState(false);
+  useEffect(() => {
+    const sub = AppState.addEventListener("change", (s) => setAway(s !== "active"));
+    return () => sub.remove();
+  }, []);
+  // hold the game until storage says whether this is a first visit
+  const paused = away || helpOpen || seen === null;
+
   // rest time spent here: from opening until rest ends or you leave, whichever comes first
   const openedAt = useRef(0);
   const counted = useRef(false);
@@ -98,6 +120,8 @@ export function GameHost({ id, rest }: Props) {
     (score: number, detail?: string) => {
       setResult({ score, detail, outcome: null });
       setPhase("done");
+      // nothing was completed (left Breathe before one full breath): don't record it
+      if (score <= 0 && id === "breathe") return;
       void recordRun(id, score, duringRest).then((outcome) => {
         setResult((r) => (r ? { ...r, outcome } : r));
         Haptics.notificationAsync(outcome.best || outcome.challenge ? Haptics.NotificationFeedbackType.Success : Haptics.NotificationFeedbackType.Warning).catch(() => {});
@@ -118,6 +142,14 @@ export function GameHost({ id, rest }: Props) {
     <View style={{ flex: 1 }}>
       {rest && left !== null && !restOver ? <RestStrip left={left} total={total} onBack={rest.onBack} /> : null}
 
+      {!restOver ? (
+        <View style={{ flexDirection: "row", justifyContent: "flex-end", gap: 8, marginBottom: 6 }}>
+          {phase === "play" ? <RoundButton icon="refresh" label="Restart game" onPress={again} /> : null}
+          <RoundButton icon="help" label="How to play" onPress={() => setHelp(true)} />
+        </View>
+      ) : null}
+      <HowToPlay id={id} visible={helpOpen} onClose={closeHelp} />
+
       {restOver ? (
         <RestOver onBack={rest!.onBack} />
       ) : phase === "intro" ? (
@@ -132,7 +164,7 @@ export function GameHost({ id, rest }: Props) {
           secondary={rest ? (canReplay ? { label: "Play again", onPress: again } : { label: "Something shorter", onPress: rest.onPickAnother }) : undefined}
         />
       ) : (
-        <Play key={run} onDone={done} />
+        <Play key={run} onDone={done} paused={paused} />
       )}
     </View>
   );
@@ -150,7 +182,18 @@ function Intro({ id, onStart }: { id: GameId; onStart: () => void }) {
       {g.scored !== false ? <Label>{best != null ? `YOUR BEST · ${g.format(best).toUpperCase()}` : "NO SCORE YET"}</Label> : null}
       {ch.id === id ? <Text variant="meta" style={{ color: colors.amber, textAlign: "center" }}>Today's challenge: {ch.label}</Text> : null}
       <Button label="Start" onPress={onStart} style={{ alignSelf: "stretch" }} />
+      {best != null ? (
+        <Button label="Reset my best" variant="text" onPress={() => Alert.alert("Reset your best?", `Your best for ${g.title} is cleared. This can't be undone.`, [{ text: "Cancel", style: "cancel" }, { text: "Reset", style: "destructive", onPress: () => resetBest(id) }])} />
+      ) : null}
     </RaisedSurface>
+  );
+}
+
+function RoundButton({ icon, label, onPress }: { icon: "refresh" | "help"; label: string; onPress: () => void }) {
+  return (
+    <PressScale onPress={onPress} haptic="light" to={0.92} accessibilityLabel={label} style={{ width: 44, height: 44, borderRadius: 22, alignItems: "center", justifyContent: "center", backgroundColor: colors.surface }}>
+      <Ionicons name={icon} size={20} color={colors.textPrimary} />
+    </PressScale>
   );
 }
 

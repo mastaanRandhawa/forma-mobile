@@ -1,7 +1,8 @@
 /**
  * Plate Rush — load the bar to the target weight. Tap a plate to add a pair;
- * tap a loaded plate to strip it and everything outside it. 40 seconds, so a
- * run fits inside one rest; every solved bar scores one.
+ * tap a loaded plate to strip it and everything outside it, or use Undo,
+ * Clear and Skip. 40 seconds, so a run fits inside one rest; every solved bar
+ * scores one.
  */
 import { useEffect, useRef, useState } from "react";
 import { Pressable, View } from "react-native";
@@ -10,13 +11,15 @@ import { useAuth } from "@/auth/auth-provider";
 import { shuffle } from "@/lib/games";
 import { useTheme } from "@/theme/theme-provider";
 import { colors, radius } from "@/theme/tokens";
-import { ProgressBar } from "@/components/ui/controls";
+import { Button, ProgressBar } from "@/components/ui/controls";
 import { PressScale } from "@/components/ui/pressable";
 import { SoftSurface } from "@/components/ui/surface";
 import { Label, Num, Text } from "@/components/ui/text";
 import type { GameProps } from "./host";
 
 const DURATION = 40_000;
+const SKIP_COST = 3_000;
+const MAX_PER_SIDE = 8;
 
 const SETS = {
   kg: { bar: 20, plates: [25, 20, 15, 10, 5, 2.5, 1.25] },
@@ -34,7 +37,7 @@ function makeTarget(unit: "kg" | "lb", level: number, prev?: number): number {
   }
 }
 
-export function PlateRush({ onDone }: GameProps) {
+export function PlateRush({ onDone, paused }: GameProps) {
   useTheme();
   const { user } = useAuth();
   const unit: "kg" | "lb" = user?.unitPreference === "metric" ? "kg" : "lb";
@@ -43,44 +46,73 @@ export function PlateRush({ onDone }: GameProps) {
   const [side, setSide] = useState<number[]>([]);
   const [score, setScore] = useState(0);
   const [left, setLeft] = useState(DURATION);
-  const deadline = useRef(0);
+  const remaining = useRef(DURATION);
   const scoreRef = useRef(0);
   const finished = useRef(false);
 
-  useEffect(() => {
-    if (!deadline.current) deadline.current = Date.now() + DURATION;
-    const t = setInterval(() => {
-      const ms = Math.max(0, deadline.current - Date.now());
-      setLeft(ms);
-      if (ms === 0 && !finished.current) {
-        finished.current = true;
-        const s = scoreRef.current;
-        onDone(s, `${s} ${s === 1 ? "bar" : "bars"} loaded in ${DURATION / 1000} seconds.`);
-      }
-    }, 100);
-    return () => clearInterval(t);
-  }, [onDone]);
-
   const loaded = bar + side.reduce((s, p) => s + p, 0) * 2;
   const over = loaded > target;
+  const solved = loaded === target;
 
-  // solved → score and roll the next (slightly harder) bar
+  // the clock only runs while not paused; what's left carries over
   useEffect(() => {
-    if (loaded !== target) return;
+    if (paused) return;
+    let last = Date.now();
+    const tick = () => {
+      const now = Date.now();
+      remaining.current = Math.max(0, remaining.current - (now - last));
+      last = now;
+      setLeft(remaining.current);
+    };
+    const t = setInterval(tick, 100);
+    return () => {
+      clearInterval(t);
+      tick();
+    };
+  }, [paused]);
+
+  useEffect(() => {
+    if (left > 0 || finished.current) return;
+    finished.current = true;
+    // a bar completed on the buzzer still counts
+    const s = scoreRef.current + (solved ? 1 : 0);
+    onDone(s, `${s} ${s === 1 ? "bar" : "bars"} loaded in ${DURATION / 1000} seconds.`);
+  }, [left, solved, onDone]);
+
+  const nextBar = () => {
+    setSide([]);
+    setTarget((prev) => makeTarget(unit, scoreRef.current, prev));
+  };
+
+  // solved → hold the finished bar briefly (input locked), then score and roll a harder one
+  useEffect(() => {
+    if (!solved || paused) return;
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
     const t = setTimeout(() => {
       scoreRef.current += 1;
       setScore(scoreRef.current);
       setSide([]);
       setTarget((prev) => makeTarget(unit, scoreRef.current, prev));
-    }, 200);
+    }, 450);
     return () => clearTimeout(t);
-  }, [loaded, target, unit]);
+  }, [solved, paused, unit]);
 
-  const add = (p: number) => side.length < 8 && setSide((s) => [...s, p]);
+  const full = side.length >= MAX_PER_SIDE;
+  const add = (p: number) => {
+    if (solved || full) return;
+    setSide((s) => [...s, p]);
+  };
   const strip = (i: number) => {
+    if (solved) return;
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
     setSide((s) => s.slice(0, i));
+  };
+  const skip = () => {
+    if (solved) return;
+    // the finish effect picks this up if the penalty empties the clock
+    remaining.current = Math.max(0, remaining.current - SKIP_COST);
+    setLeft(remaining.current);
+    nextBar();
   };
   const maxPlate = plates[0];
   const low = left < 10_000;
@@ -99,22 +131,22 @@ export function PlateRush({ onDone }: GameProps) {
       </View>
       <ProgressBar pct={(left / DURATION) * 100} tone={low ? "amber" : "cyan"} height={5} />
 
-      <SoftSurface style={{ flex: 1, padding: 18, gap: 12, alignItems: "center", justifyContent: "center" }}>
-        <View style={{ alignItems: "center", gap: 4 }}>
+      <SoftSurface style={{ flex: 1, padding: 10, gap: 4, alignItems: "center", justifyContent: "center" }}>
+        <View style={{ alignItems: "center", gap: 2 }}>
           <Label>TARGET</Label>
-          <Num size={48} style={{ color: colors.lime }}>{target}</Num>
-          <Text variant="meta" color={over ? "danger" : "tertiary"}>
-            Loaded {loaded} {unit}{over ? " · too heavy, tap a plate to strip it" : ""}
+          <Num size={40} style={{ color: colors.lime }}>{target}</Num>
+          <Text variant="meta" color={over ? "danger" : solved ? "pink" : "tertiary"} accessibilityLiveRegion="polite" style={{ textAlign: "center" }}>
+            Loaded {loaded} {unit}{solved ? " · nailed it!" : over ? " · too heavy, undo or tap a plate" : full ? " · bar is full, remove a plate" : ""}
           </Text>
         </View>
 
         {/* one side of the bar: collar + plates (tap to strip) + sleeve */}
-        <View style={{ flexDirection: "row", alignItems: "center", height: 120, alignSelf: "stretch", justifyContent: "center" }}>
+        <View style={{ flexDirection: "row", alignItems: "center", flexShrink: 1, flexBasis: 100, minHeight: 56, maxHeight: 120, alignSelf: "stretch", justifyContent: "center" }}>
           <View style={{ width: 14, height: 34, borderRadius: 4, backgroundColor: colors.textTertiary }} />
-          <View style={{ flexDirection: "row", alignItems: "center", gap: 3, marginLeft: 3 }}>
+          <View style={{ flexDirection: "row", alignItems: "center", alignSelf: "stretch", gap: 3, marginLeft: 3 }}>
             {side.map((p, i) => (
-              <Pressable key={i} onPress={() => strip(i)} accessibilityRole="button" accessibilityLabel={`Strip ${p} ${unit} plate`} hitSlop={4}>
-                <View style={{ width: 16, height: 40 + (p / maxPlate) * 76, borderRadius: 5, backgroundColor: plateColor(p, unit), borderWidth: 1, borderColor: colors.hairline }} />
+              <Pressable key={i} onPress={() => strip(i)} accessibilityRole="button" accessibilityLabel={`Strip ${p} ${unit} plate`} hitSlop={4} style={{ height: "100%", justifyContent: "center" }}>
+                <View style={{ width: 16, height: `${35 + (p / maxPlate) * 65}%`, borderRadius: 5, backgroundColor: plateColor(p, unit), borderWidth: 1, borderColor: colors.hairline }} />
               </Pressable>
             ))}
           </View>
@@ -123,10 +155,16 @@ export function PlateRush({ onDone }: GameProps) {
         <Text variant="meta" color="tertiary">Per side: {side.length ? side.join(" · ") : "empty"} · {bar} {unit} bar</Text>
       </SoftSurface>
 
+      <View style={{ flexDirection: "row", gap: 8 }}>
+        <Button label="Undo" variant="secondary" size="sm" disabled={!side.length || solved} onPress={() => strip(side.length - 1)} style={{ flex: 1 }} />
+        <Button label="Clear" variant="secondary" size="sm" disabled={!side.length || solved} onPress={() => strip(0)} style={{ flex: 1 }} />
+        <Button label={`Skip −${SKIP_COST / 1000}s`} variant="secondary" size="sm" disabled={solved} onPress={skip} style={{ flex: 1 }} />
+      </View>
+
       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 10 }}>
         {plates.map((p) => (
           <PressScale key={p} onPress={() => add(p)} haptic="light" accessibilityLabel={`Add a pair of ${p} ${unit} plates`}
-            style={{ flexBasis: "22%", flexGrow: 1, aspectRatio: 1.25, maxHeight: 84, borderRadius: radius.small, alignItems: "center", justifyContent: "center", backgroundColor: plateColor(p, unit) }}>
+            style={{ flexBasis: "22%", flexGrow: 1, height: 56, borderRadius: radius.small, alignItems: "center", justifyContent: "center", backgroundColor: plateColor(p, unit) }}>
             <Num size={22} style={{ color: "#fff" }}>{p}</Num>
           </PressScale>
         ))}

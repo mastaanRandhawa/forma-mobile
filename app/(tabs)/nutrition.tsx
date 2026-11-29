@@ -1,4 +1,5 @@
 import { ProfileMenu } from "@/components/profile-menu";
+import { rangeError, toNumber } from "@/lib/validate";
 import { FadeSwap } from "@/components/ui/loading";
 import { TourTarget } from "@/components/tour/tour";
 /**
@@ -280,11 +281,12 @@ function EditEntrySheet({ entry, onClose, onUpdated }: { entry: FoodLogEntry | n
     setMeal(entry.mealType);
   }, [entry]);
   const canServing = Boolean(entry?.foodId) || entry?.servingUnit === "serving";
+  const qtyError = !qty.trim() ? "Enter an amount." : rangeError(qty, 0.01, 10000);
   const run = async (kind: "save" | "del") => {
     if (!entry) return;
     setBusy(kind);
     try {
-      const r = kind === "save" ? await api.food.updateLog(entry.id, { quantity: Number.parseFloat(qty.replace(",", ".")) || 1, servingUnit: unit, mealType: meal }) : await api.food.deleteLog(entry.id);
+      const r = kind === "save" ? await api.food.updateLog(entry.id, { quantity: toNumber(qty), servingUnit: unit, mealType: meal }) : await api.food.deleteLog(entry.id);
       toast.success(kind === "save" ? "Entry updated" : `${entry.foodName} removed`);
       onUpdated(r.day);
     } catch (e) {
@@ -301,7 +303,7 @@ function EditEntrySheet({ entry, onClose, onUpdated }: { entry: FoodLogEntry | n
       title={entry?.foodName}
       footer={
         <>
-          <Button label="Save changes" loading={busy === "save"} onPress={() => run("save")} />
+          <Button label="Save changes" loading={busy === "save"} disabled={!!qtyError} onPress={() => run("save")} />
           <Pressable onPress={() => Alert.alert("Delete this entry?", `${entry?.foodName ?? "This food"} will be removed from your log.`, [{ text: "Cancel", style: "cancel" }, { text: "Delete", style: "destructive", onPress: () => void run("del") }])} disabled={!!busy} style={{ alignItems: "center", paddingVertical: 8 }}><Text style={{ color: colors.danger }}>{busy === "del" ? "Deleting…" : "Delete entry"}</Text></Pressable>
         </>
       }
@@ -309,6 +311,7 @@ function EditEntrySheet({ entry, onClose, onUpdated }: { entry: FoodLogEntry | n
       {entry?.foodId ? <Text variant="meta" color="tertiary">Nutrition updates when you change the amount. Quick-add entries keep their numbers.</Text> : null}
       <Label>AMOUNT</Label>
       <TextInput value={qty} onChangeText={setQty} keyboardType="decimal-pad" selectTextOnFocus style={{ height: 52, borderRadius: radius.small, backgroundColor: colors.surfaceRecessed, paddingHorizontal: 16, color: colors.textPrimary, fontFamily: fonts.num, fontSize: 20 }} />
+      {qtyError ? <Text variant="meta" color="danger">{qtyError}</Text> : null}
       <Label>UNIT</Label>
       <PillTabs value={unit} onChange={setUnit} options={(canServing ? (["serving", "g", "oz"] as const) : (["g", "oz"] as const)).map((x) => ({ value: x, label: x === "serving" ? "Serving" : x }))} />
       <Label>MEAL</Label>
@@ -332,6 +335,8 @@ function GoalSheet({ visible, current, onClose, onSaved }: { visible: boolean; c
   // macro calories vs the kcal target — a gentle consistency hint, not a rule
   const macroKcal = (n(v.proteinGrams) ?? 0) * 4 + (n(v.carbGrams) ?? 0) * 4 + (n(v.fatGrams) ?? 0) * 9;
   const kcal = n(v.dailyCalories);
+  // blank clears a target; anything unreadable must not
+  const badTargets = Object.values(v).some((x) => rangeError(x, 0, 20000));
   const save = async () => {
     setBusy(true);
     try {
@@ -347,7 +352,7 @@ function GoalSheet({ visible, current, onClose, onSaved }: { visible: boolean; c
   };
   const fields: [keyof typeof v, string][] = [["dailyCalories", "Calories (kcal)"], ["proteinGrams", "Protein (g)"], ["carbGrams", "Carbs (g)"], ["fatGrams", "Fat (g)"], ["fiberGrams", "Fiber (g) · optional"]];
   return (
-    <Sheet visible={visible} onClose={onClose} title="Daily targets" eyebrow="You set these" footer={<Button label="Save targets" loading={busy} onPress={save} />}>
+    <Sheet visible={visible} onClose={onClose} title="Daily targets" eyebrow="You set these" footer={<Button label="Save targets" loading={busy} disabled={badTargets} onPress={save} />}>
       <Text color="secondary">Enter your own daily targets. Nothing here is a medical recommendation — set what you're aiming for and leave the rest blank.</Text>
       {fields.map(([key, label]) => (
         <View key={key} style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
@@ -355,6 +360,7 @@ function GoalSheet({ visible, current, onClose, onSaved }: { visible: boolean; c
           <TextInput value={v[key]} onChangeText={(t) => setV((s) => ({ ...s, [key]: t }))} keyboardType="decimal-pad" placeholder="—" placeholderTextColor={colors.textTertiary} style={{ width: 110, height: 46, borderRadius: radius.small, backgroundColor: colors.surfaceRecessed, paddingHorizontal: 14, color: colors.textPrimary, fontFamily: fonts.num, fontSize: 17, textAlign: "right" }} />
         </View>
       ))}
+      {badTargets ? <Text variant="meta" color="danger">Targets must be numbers from 0 to 20000, or blank.</Text> : null}
       {kcal && macroKcal > 0 && Math.abs(macroKcal - kcal) / kcal > 0.15 ? <Text variant="meta" style={{ color: colors.amber }}>Your macros add up to about {Math.round(macroKcal)} kcal — {macroKcal > kcal ? "more" : "less"} than your calorie target.</Text> : null}
     </Sheet>
   );

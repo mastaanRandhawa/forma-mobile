@@ -168,10 +168,13 @@ export function errorMessage(e: Error | null): string {
   if (!e) return "";
   if (e instanceof ApiRequestError) {
     if (e.status === 401) return "Your session expired. Sign in again.";
-    if (e.status === 0 || e.message.includes("fetch")) return "Can't reach the server.";
+    if (e.status === 0) return e.message;
+    if (e.status === 429) return "Too many requests. Wait a moment and try again.";
+    if (e.status >= 500) return "The server had a problem. Try again in a moment.";
+    if (/^HTTP \d+$/.test(e.message)) return `Something went wrong (error ${e.status}).`;
     return e.message;
   }
-  if (e.message === "Failed to fetch") return "Can't reach the server.";
+  if (/network request failed|failed to fetch/i.test(e.message)) return "Can't reach the server.";
   return e.message || "Something went wrong.";
 }
 

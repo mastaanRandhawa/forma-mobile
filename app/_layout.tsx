@@ -1,5 +1,6 @@
 import { useEffect, useRef, type ReactNode } from "react";
 import { LogBox } from "react-native";
+import { BootError } from "@/components/app-error";
 import "@/lib/alert-web";
 import { Stack, useRouter, useSegments } from "expo-router";
 import { DefaultTheme, ThemeProvider as NavThemeProvider } from "expo-router/react-navigation";
@@ -39,11 +40,14 @@ const queryClient = new QueryClient({
   defaultOptions: { queries: { staleTime: 30_000, retry: 1 } },
 });
 
+/** A render crash shows a recovery screen instead of a blank app. */
+export { AppError as ErrorBoundary } from "@/components/app-error";
+
 /** Mirrors the website's RequireAuth / RedirectIfAuthed. */
 configureNotifications();
 
 function AuthGate() {
-  const { status, user } = useAuth();
+  const { status, user, bootError, retryBoot, signOut } = useAuth();
   const segments = useSegments();
   const router = useRouter();
   const prefs = usePrefs();
@@ -70,6 +74,8 @@ function AuthGate() {
     else if (status === "authed" && !user?.onboardingCompletedAt && group !== "onboarding") router.replace("/onboarding");
     else if (status === "authed" && inAuth && (segments as string[])[1] !== "reset-password") router.replace("/dashboard");
   }, [status, user, segments, router]);
+
+  if (status === "loading" && bootError) return <BootError message={bootError} onRetry={retryBoot} onSignOut={signOut} />;
 
   return (
     <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: "transparent" }, animation: "none" }}>

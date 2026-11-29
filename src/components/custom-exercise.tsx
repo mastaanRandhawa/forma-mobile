@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { urlError } from "@/lib/validate";
 import { Alert, ScrollView, TextInput, View } from "react-native";
 import { api } from "@/api/client";
 import { errorMessage, invalidateResource } from "@/api/hooks";
@@ -34,7 +35,7 @@ export function CustomExerciseSheet({ visible, entry, onClose, onSaved }: { visi
 
   const toggle = (list: string[], set: (v: string[]) => void, v: string) => set(list.includes(v) ? list.filter((x) => x !== v) : [...list, v]);
   const linkOk = !link.trim() || /^https:\/\/\S+$/i.test(link.trim());
-  const valid = name.trim().length >= 2 && linkOk;
+  const valid = name.trim().length >= 2 && linkOk && !urlError(link);
 
   const body = (): CustomExerciseInput => ({
     name: name.trim(),
@@ -111,6 +112,7 @@ export function CustomExerciseSheet({ visible, entry, onClose, onSaved }: { visi
       <TextInput value={steps} onChangeText={setSteps} multiline placeholder="Optional" placeholderTextColor={colors.textTertiary} style={{ ...input, minHeight: 90, paddingTop: 12, textAlignVertical: "top" }} />
       <Label>PHOTO OR VIDEO LINK (OPTIONAL)</Label>
       <TextInput value={link} onChangeText={setLink} autoCapitalize="none" autoCorrect={false} keyboardType="url" placeholder="https://…" placeholderTextColor={colors.textTertiary} style={input} />
+      {urlError(link) ? <Text variant="meta" color="danger">{urlError(link)}</Text> : null}
       {!linkOk ? <Text variant="meta" style={{ color: colors.amber }}>Use a link that starts with https://</Text> : null}
       {primary.length === 0 ? <Text variant="meta" color="tertiary">Pick at least one muscle so it counts on your muscle map.</Text> : null}
     </Sheet>

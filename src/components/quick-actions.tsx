@@ -4,6 +4,7 @@
  * lives on Home/Train, Log food on Nutrition (and Kai's menu). One provider owns
  * the sheets so any screen can open them via useQuickLog().
  */
+import { rangeError, toNumber } from "@/lib/validate";
 import { createContext, useContext, useState, type ReactNode } from "react";
 import { Pressable, ScrollView, TextInput, View } from "react-native";
 import { useTheme } from "@/theme/theme-provider";
@@ -58,9 +59,12 @@ export function QuickLogProvider({ children }: { children: ReactNode }) {
   };
   const api_ = { weight: openSheet("weight"), water: openSheet("water"), checkin: openSheet("checkin") };
 
+  const [min, max] = sheet === "weight" ? (metric ? [20, 320] : [50, 700]) : [1, metric ? 10000 : 340];
+  const invalid = rangeError(val, min, max, sheet === "weight" ? (metric ? "kg" : "lb") : waterUnit);
+
   const save = async () => {
-    const n = Number(val.replace(",", "."));
-    if (!Number.isFinite(n) || n <= 0) return;
+    const n = toNumber(val);
+    if (busy || invalid || !(n > 0)) return;
     setBusy(true);
     try {
       if (sheet === "weight") {
@@ -102,7 +106,7 @@ export function QuickLogProvider({ children }: { children: ReactNode }) {
         onClose={() => setSheet(null)}
         eyebrow="Quick log"
         title={sheet === "weight" ? "Log weight" : "Add water"}
-        footer={<Button label="Save" variant="accent" loading={busy} disabled={!(Number(val.replace(",", ".")) > 0)} onPress={save} />}
+        footer={<Button label="Save" variant="accent" loading={busy} disabled={!val.trim() || !!invalid} onPress={save} />}
       >
         {sheet === "water" && !water ? <Text color="secondary">This also starts a daily water goal ({metric ? "3,000 ml" : "100 oz"}) so you can track it on Home and in Goals.</Text> : null}
         {sheet === "water" && water ? <Text color="secondary">Today: {water.current} / {water.target} {water.unit}</Text> : null}
@@ -119,6 +123,7 @@ export function QuickLogProvider({ children }: { children: ReactNode }) {
           />
           <Text color="tertiary" style={{ marginBottom: 10 }}>{sheet === "weight" ? (metric ? "kg" : "lb") : waterUnit}</Text>
         </View>
+        {invalid ? <Text variant="meta" color="danger">{invalid}</Text> : null}
         {sheet === "water" ? (
           <View style={{ flexDirection: "row", gap: 8 }}>
             {(waterUnit === "ml" ? [250, 500, 750] : [8, 16, 24]).map((q) => (

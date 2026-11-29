@@ -10,9 +10,9 @@ import { Ionicons } from "@expo/vector-icons";
 import { ExerciseDetailSheet, ExerciseThumb } from "@/components/exercise";
 import { CustomExerciseSheet } from "@/components/custom-exercise";
 import { api } from "@/api/client";
-import { useResource } from "@/api/hooks";
+import { errorMessage, useResource } from "@/api/hooks";
 import type { Exercise } from "@/api/types";
-import { EmptyState, PillTabs } from "@/components/ui/extra";
+import { EmptyState, PillTabs, InlineError } from "@/components/ui/extra";
 import { SkelRows, useGrowingList } from "@/components/ui/loading";
 import { Button } from "@/components/ui/controls";
 import { REPDB_URL, getRepdbCatalog, repdbImage, type RepDbCatalogEntry } from "@/lib/repdb";
@@ -146,7 +146,7 @@ function LibraryView() {
               {e.source === "custom" ? <Label>MINE</Label> : null}
             </PressScale>
           )}
-          ListEmptyComponent={<Text color="tertiary" style={{ paddingVertical: 24, textAlign: "center" }}>{list.error ? "Couldn't reach the library. Check your connection." : "No exercises match."}</Text>}
+          ListEmptyComponent={list.error ? <View style={{ paddingHorizontal: 20 }}><InlineError message={errorMessage(list.error)} onRetry={list.refetch} /></View> : <Text color="tertiary" style={{ paddingVertical: 24, textAlign: "center" }}>No exercises match.</Text>}
           ListFooterComponent={<ListFooter loading={list.loadingMore} done={!list.hasMore && list.items.length > 40} label={`All ${list.items.length} shown`} />}
         />
       )}
@@ -170,7 +170,7 @@ function MineView() {
   return (
     <View style={{ flex: 1, paddingHorizontal: 20, gap: 12 }}>
       <Button label="+ New exercise" variant="accent" onPress={() => setCreating(true)} />
-      {mine.initialLoading ? <SkelRows count={4} thumb={46} /> : items.length === 0 ? (
+      {mine.initialLoading ? <SkelRows count={4} thumb={46} /> : mine.error && !mine.data ? <InlineError message={errorMessage(mine.error)} onRetry={mine.refetch} /> : items.length === 0 ? (
         <EmptyState title="No exercises of your own yet" body="Add a movement the library doesn't have. It works in routines and workout logging like any other." action="Add one" onAction={() => setCreating(true)} />
       ) : (
         <FlatList

@@ -6,7 +6,10 @@
  * Everything lands in one POST /me/onboarding: the profile, equipment, structured
  * injuries (Kai asks about them by name), the coaching style and the dashboard feel.
  */
-import { useEffect, useMemo, useState } from "react";
+import { errorMessage } from "@/api/hooks";
+import { InlineError } from "@/components/ui/extra";
+import { rangeError } from "@/lib/validate";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { TextInput, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
@@ -162,9 +165,12 @@ export default function Onboarding() {
   const [coach, setCoach] = useState("steady");
   const [calm, setCalm] = useState(false);
 
-  useEffect(() => {
-    api.me.equipment().then((l) => setEquipmentAll(l)).catch(() => {});
+  const [equipmentError, setEquipmentError] = useState<string | null>(null);
+  const loadEquipment = useCallback(() => {
+    setEquipmentError(null);
+    api.me.equipment().then(setEquipmentAll).catch((e) => setEquipmentError(errorMessage(e as Error)));
   }, []);
+  useEffect(loadEquipment, [loadEquipment]);
 
   const nextDay = useMemo(() => {
     if (!preferred.length) return "your next session";
@@ -174,8 +180,13 @@ export default function Onboarding() {
     return n === (dow + 1) % 7 ? "tomorrow" : WEEKDAYS[n];
   }, [preferred]);
 
+  const bwError = units === "imperial" ? rangeError(bodyweight, 50, 700, "lb") : rangeError(bodyweight, 20, 320, "kg");
+  const h1Error = units === "imperial" ? rangeError(h1, 3, 8, "ft") : rangeError(h1, 90, 250, "cm");
+  const h2Error = units === "imperial" ? rangeError(h2, 0, 11, "in") : null;
+  const yearError = rangeError(birthYear, 1900, new Date().getFullYear());
+  const basicsOk = !bwError && !h1Error && !h2Error && !yearError;
   const goalInfo = GOALS.find((g) => g.id === goal);
-  const canNext = [!!goal, !!experience, !!days && !!sessionMin && preferred.length > 0, !!location, true, true, true, true][step];
+  const canNext = [!!goal, !!experience, !!days && !!sessionMin && preferred.length > 0, !!location, true, basicsOk, true, true][step];
 
   const pickLocation = (id: NonNullable<typeof location>) => {
     setLocation(id);
@@ -302,6 +313,7 @@ export default function Onboarding() {
             <View style={{ gap: 10 }}>
               {ENVIRONMENTS.map((e) => <Choice key={e.id} icon={e.icon} title={e.label} hint={e.hint} active={location === e.id} onPress={() => pickLocation(e.id)} />)}
             </View>
+            {equipmentError ? <InlineError message={`Couldn't load equipment. ${equipmentError}`} onRetry={loadEquipment} /> : null}
             {equipmentAll.length ? (
               <>
                 <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
@@ -333,12 +345,12 @@ export default function Onboarding() {
               <Chip label="Pounds, feet" active={units === "imperial"} onPress={() => setUnits("imperial")} />
               <Chip label="Kilograms, cm" active={units === "metric"} onPress={() => setUnits("metric")} />
             </View>
-            <Field label={`bodyweight (${wUnit})`} value={bodyweight} onChangeText={setBodyweight} keyboardType="decimal-pad" />
+            <Field label={`bodyweight (${wUnit})`} value={bodyweight} onChangeText={setBodyweight} keyboardType="decimal-pad" error={bwError} />
             <View style={{ flexDirection: "row", gap: 12 }}>
-              <View style={{ flex: 1 }}><Field label={units === "imperial" ? "height (ft)" : "height (cm)"} value={h1} onChangeText={setH1} keyboardType="decimal-pad" /></View>
-              {units === "imperial" ? <View style={{ flex: 1 }}><Field label="inches" value={h2} onChangeText={setH2} keyboardType="decimal-pad" /></View> : null}
+              <View style={{ flex: 1 }}><Field label={units === "imperial" ? "height (ft)" : "height (cm)"} value={h1} onChangeText={setH1} keyboardType="decimal-pad" error={h1Error} /></View>
+              {units === "imperial" ? <View style={{ flex: 1 }}><Field label="inches" value={h2} onChangeText={setH2} keyboardType="decimal-pad" error={h2Error} /></View> : null}
             </View>
-            <Field label="birth year" value={birthYear} onChangeText={setBirthYear} keyboardType="number-pad" maxLength={4} />
+            <Field label="birth year" value={birthYear} onChangeText={setBirthYear} keyboardType="number-pad" maxLength={4} error={yearError} />
             <Label>BIOLOGICAL SEX</Label>
             <View style={wrap}>{SEXES.map((s) => <Chip key={s.id} label={s.label} active={sex === s.id} onPress={() => setSex(s.id)} />)}</View>
           </>

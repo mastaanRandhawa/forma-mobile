@@ -480,6 +480,21 @@ export function ErrorState({ message, onRetry }: { message?: string; onRetry?: (
   return <EmptyState title="Something went wrong" body={message ?? "Couldn't load this. Check your connection."} action="Try again" onAction={onRetry} />;
 }
 
+/** A one-line failure with a retry, for part of a screen that otherwise works. */
+export function InlineError({ message, onRetry }: { message: string; onRetry?: () => void }) {
+  return (
+    <View accessibilityRole="alert" style={{ flexDirection: "row", alignItems: "center", gap: 10, padding: 12, marginBottom: 12, borderRadius: radius.small, backgroundColor: "rgba(255,107,74,0.12)" }}>
+      <Ionicons name="alert-circle-outline" size={18} color={colors.coral} />
+      <Text variant="meta" color="secondary" style={{ flex: 1 }}>{message}</Text>
+      {onRetry ? (
+        <Pressable onPress={onRetry} hitSlop={12} accessibilityRole="button" accessibilityLabel="Try again">
+          <Text variant="meta" color="pink">Retry</Text>
+        </Pressable>
+      ) : null}
+    </View>
+  );
+}
+
 /** Pulsing placeholder block. */
 export function Skel({ h = 16, w = "100%", r = 10, style }: { h?: number; w?: number | `${number}%`; r?: number; style?: StyleProp<ViewStyle> }) {
   const a = useRef(new Animated.Value(0.4)).current;

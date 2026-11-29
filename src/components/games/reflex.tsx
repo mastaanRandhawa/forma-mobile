@@ -1,6 +1,7 @@
 /**
  * Reflex — wait for the pad to turn green, then tap. Five clean rounds; a tap
- * before green is a false start and that round is re-run. Score is the
+ * before green (or faster than a human can react) is a false start, and a tap
+ * far too late is a miss; both re-run the round. Score is the
  * average reaction time in milliseconds (lower is better). ~20 seconds.
  */
 import { useEffect, useRef, useState } from "react";
@@ -12,11 +13,24 @@ import { Label, Num, Text } from "@/components/ui/text";
 import type { GameProps } from "./host";
 
 const ROUNDS = 5;
-type Phase = "ready" | "wait" | "go" | "hit" | "early";
+/** below this the tap was a guess; above the other, attention was elsewhere */
+const MIN_MS = 100;
+const MAX_MS = 2000;
+/** ignore a stray second tap right after a result */
+const SETTLE_MS = 350;
+type Phase = "ready" | "wait" | "go" | "hit" | "early" | "slow";
 
-export function Reflex({ onDone }: GameProps) {
+export function Reflex({ onDone, paused }: GameProps) {
   useTheme();
-  const [phase, setPhase] = useState<Phase>("ready");
+  const [phase, setPhaseState] = useState<Phase>("ready");
+  // read by tap(): two taps can land before a re-render
+  const phaseRef = useRef<Phase>("ready");
+  const settledAt = useRef(0);
+  const setPhase = (p: Phase) => {
+    phaseRef.current = p;
+    settledAt.current = performance.now();
+    setPhaseState(p);
+  };
   const [times, setTimes] = useState<number[]>([]);
   const [falseStarts, setFalseStarts] = useState(0);
   const goAt = useRef(0);
@@ -28,6 +42,14 @@ export function Reflex({ onDone }: GameProps) {
   };
   useEffect(() => clear, []);
 
+  // pausing mid-round abandons that round, not the run
+  useEffect(() => {
+    if (paused && (phaseRef.current === "wait" || phaseRef.current === "go")) {
+      clear();
+      setPhase("ready");
+    }
+  }, [paused]);
+
   const arm = () => {
     clear();
     setPhase("wait");
@@ -38,7 +60,10 @@ export function Reflex({ onDone }: GameProps) {
   };
 
   const tap = () => {
-    if (phase === "ready" || phase === "hit" || phase === "early") return arm();
+    if (paused) return;
+    const phase = phaseRef.current;
+    if (phase === "hit" || phase === "early" || phase === "slow") return performance.now() - settledAt.current < SETTLE_MS ? undefined : arm();
+    if (phase === "ready") return arm();
     if (phase === "wait") {
       clear();
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error).catch(() => {});
@@ -46,6 +71,10 @@ export function Reflex({ onDone }: GameProps) {
       return setPhase("early");
     }
     const ms = Math.round(performance.now() - goAt.current);
+    if (ms < MIN_MS || ms > MAX_MS) {
+      if (ms < MIN_MS) setFalseStarts((n) => n + 1);
+      return setPhase(ms < MIN_MS ? "early" : "slow");
+    }
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
     const next = [...times, ms];
     setTimes(next);
@@ -57,11 +86,12 @@ export function Reflex({ onDone }: GameProps) {
   const avg = times.length ? Math.round(times.reduce((s, t) => s + t, 0) / times.length) : 0;
   const last = times[times.length - 1];
   const pad: Record<Phase, { bg: string; title: string; sub: string; ink: string }> = {
-    ready: { bg: colors.surfaceRaised, title: "Tap to begin", sub: `Round 1 of ${ROUNDS}`, ink: colors.textPrimary },
+    ready: { bg: colors.surfaceRaised, title: times.length ? "Tap to continue" : "Tap to begin", sub: `Round ${times.length + 1} of ${ROUNDS}`, ink: colors.textPrimary },
     wait: { bg: "#7A1F2B", title: "Wait for green…", sub: "Don't jump the gun", ink: "#fff" },
     go: { bg: "#3FBF5A", title: "TAP!", sub: "", ink: "#0B2410" },
     hit: { bg: colors.surfaceRaised, title: `${last ?? 0} ms`, sub: `Tap for round ${times.length + 1} of ${ROUNDS}`, ink: colors.textPrimary },
     early: { bg: colors.surfaceRaised, title: "False start", sub: "Too soon — tap to retry this round", ink: colors.coral },
+    slow: { bg: colors.surfaceRaised, title: "Missed it", sub: "Too slow to count — tap to retry", ink: colors.coral },
   };
 
   return (
