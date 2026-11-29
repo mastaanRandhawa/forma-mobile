@@ -22,6 +22,7 @@ import { MEALS, MEAL_LABEL, addDaysISO, fmtDay, mealForNow, round, todayISO } fr
 import { useTheme } from "@/theme/theme-provider";
 import { colors, fonts, radius } from "@/theme/tokens";
 import { AddFoodSheet } from "@/components/nutrition/add-food";
+import { DietPlan } from "@/components/coaching/diet-plan";
 import { Pinned, Screen } from "@/components/ui/screen";
 import { Button, Chip, ProgressBar } from "@/components/ui/controls";
 import { Card, Dial, EmptyState, ErrorState, PillTabs, Segmented, Sheet, Skel } from "@/components/ui/extra";
@@ -36,7 +37,7 @@ export default function Nutrition() {
   useTheme();
   const router = useRouter();
   const params = useLocalSearchParams<{ add?: string }>();
-  const [tab, setTab] = useState<"today" | "trends">("today");
+  const [tab, setTab] = useState<"today" | "diet" | "trends">("today");
   const [date, setDate] = useState(todayISO());
   const day = useResource<FoodDay>(`food:day:${date}`, () => api.food.day(date));
   const [add, setAdd] = useState<{ open: boolean; meal: MealType; tab?: "search" | "manual" | "scan" }>({ open: false, meal: "breakfast" });
@@ -117,7 +118,7 @@ export default function Nutrition() {
           <ProfileMenu />
         </View>
       </View>
-      <TourTarget id="nutrition-tabs"><Segmented value={tab} onChange={setTab} options={[{ value: "today", label: "Food log" }, { value: "trends", label: "Trends" }]} /></TourTarget>
+      <TourTarget id="nutrition-tabs"><Segmented value={tab} onChange={setTab} options={[{ value: "today", label: "Food log" }, { value: "diet", label: "My diet" }, { value: "trends", label: "Trends" }]} /></TourTarget>
       </Pinned>
 
       {tab === "today" ? (
@@ -180,6 +181,8 @@ export default function Nutrition() {
             </FadeSwap>
           ) : null}
         </View>
+      ) : tab === "diet" ? (
+        <DietPlan />
       ) : (
         <Quiet widgetKey="nutrition-trends"><Trends onLog={() => setTab("today")} /></Quiet>
       )}

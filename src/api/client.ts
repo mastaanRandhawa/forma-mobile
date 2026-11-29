@@ -8,6 +8,7 @@
  * Handles: bearer auth, one automatic refresh + retry on 401, the error envelope,
  * and 204 responses. Framework-agnostic — wrap calls in React Query / SWR as you like.
  */
+import type { CoachingAnswers, CoachingPlan } from "./coaching";
 import type * as T from "./types";
 
 import * as SecureStore from "expo-secure-store";
@@ -321,6 +322,12 @@ export const auth = {
 
 // ── the rest of the surface ─────────────────────────────────────────────────
 export const api = {
+  coaching: {
+    profile: () => get<{ answers: CoachingAnswers | null }>("/coaching/profile"),
+    saveProfile: (answers: CoachingAnswers) => put<{ answers: CoachingAnswers }>("/coaching/profile", answers),
+    plan: (since: string) => get<{ plan: CoachingPlan | null }>("/coaching/plan", { since }),
+    build: () => post<{ plan: CoachingPlan }>("/coaching/plan"),
+  },
   health: () => request<{ ok: boolean; ts: string }>("/health", { auth: false }),
 
   // config — appearance presets (auth optional; more presets when signed in)

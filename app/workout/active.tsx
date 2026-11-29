@@ -112,6 +112,16 @@ export default function ActiveWorkout() {
   // timers stay out of sight unless asked for (⋯ menu); rest shows as a bar
   const dp = useDevicePrefs();
   const priorRef = useRef<WorkoutSession[]>([]);
+  // the plan's cue and rest time per exercise
+  const [tips, setTips] = useState<Record<string, string>>({});
+  const workoutId = session?.workoutId;
+  useEffect(() => {
+    if (!workoutId) return setTips({});
+    api.workouts
+      .get(workoutId)
+      .then((w) => setTips(Object.fromEntries(w.exercises.flatMap((e) => (e.notes ? [[e.exerciseId, `${e.notes}${e.targetRestSec ? ` Rest ${e.targetRestSec >= 120 ? `${e.targetRestSec / 60} min` : `${e.targetRestSec} s`}.` : ""}`]] : [])))))
+      .catch(() => {});
+  }, [workoutId]);
   const scale = dp.effortScale ?? "rpe";
 
   const id = session?.id ?? null;
@@ -595,6 +605,12 @@ export default function ActiveWorkout() {
 
         {current ? (
           <Reanimated.View key={current.id} entering={FadeIn.duration(260)} exiting={FadeOut.duration(120)}>
+            {tips[current.exerciseId] ? (
+              <View style={{ flexDirection: "row", gap: 8, padding: 12, marginBottom: 10, borderRadius: radius.small, backgroundColor: colors.surface }}>
+                <Ionicons name="bulb-outline" size={16} color={colors.pinkSoft} />
+                <Text variant="meta" color="secondary" style={{ flex: 1 }}>{tips[current.exerciseId]}</Text>
+              </View>
+            ) : null}
             <FocusCard
                 perf={current}
                 ui={ui}

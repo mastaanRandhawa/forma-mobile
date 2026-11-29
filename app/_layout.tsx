@@ -28,6 +28,7 @@ import { ToastHost } from "@/components/ui/toast";
 import { OfflineBanner } from "@/components/offline-banner";
 import { configureNotifications, onNotificationTap, syncWorkoutReminders } from "@/lib/reminders";
 import { loadDevicePrefs } from "@/lib/device-prefs";
+import { needsSurvey } from "@/lib/survey-gate";
 import { useNotificationSync } from "@/lib/use-notification-sync";
 import { motion } from "@/lib/motion";
 import { EASE_LUXURY } from "@/lib/ease";
@@ -74,7 +75,7 @@ function AuthGate() {
     const inAuth = group === "(auth)";
     if (status === "anon" && !inAuth) router.replace("/login");
     else if (status === "unverified" && (segments as string[])[1] !== "verify-email") router.replace("/verify-email");
-    else if (status === "authed" && !user?.onboardingCompletedAt && group !== "onboarding") router.replace("/onboarding");
+    else if (status === "authed" && needsSurvey(user) && group !== "onboarding") router.replace("/onboarding");
     else if (status === "authed" && inAuth && (segments as string[])[1] !== "reset-password") router.replace("/dashboard");
   }, [status, user, segments, router]);
 

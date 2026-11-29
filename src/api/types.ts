@@ -108,6 +108,8 @@ export interface User {
   trainingFrequencyTarget: number | null;
   sessionLengthTargetMin: number | null;
   onboardingCompletedAt: ISODate | null;
+  /** null until the survey is saved; absent on servers without it */
+  fitnessProfile?: { updatedAt: ISODate } | null;
   emailVerified: boolean;
   emailVerifiedAt?: ISODate | null;
   role: "user" | "admin";
@@ -645,6 +647,7 @@ export interface WorkoutExercise {
   targetRepsMax: number | null;
   targetWeightKg: number | null;
   targetRestSec: number | null;
+  targetDurationSec?: number | null;
   notes: string | null;
   supersetGroup: number | null;
   supersetType: SupersetType;
