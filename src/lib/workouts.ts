@@ -39,19 +39,30 @@ export function shareText(row: TemplateRow): string {
 
 const normName = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
 
-/** Resolve a preset exercise name to a backend exercise id (exact → contains → first hit). */
+/** Presets whose name differs from the library's. Tried in order, after the name itself. */
+export const EXERCISE_ALIASES: Record<string, string[]> = {
+  "Barbell Front Squat": ["Front Squat"],
+  Deadlift: ["Conventional Deadlift", "Barbell Deadlift"],
+  "Decline Barbell Press": ["Decline Barbell Bench Press", "Decline Bench Press"],
+  "Dumbbell Curl": ["Dumbbell Bicep Curl", "Bicep Curl"],
+  "Face Pull": ["Cable Face Pull"],
+  "Tricep Pushdown": ["Cable Tricep Pushdown", "Triceps Rope Pushdown"],
+};
+
+/**
+ * Resolve a preset exercise name to a backend exercise id. Exact names only: a
+ * near match would save a different exercise. Request failures are thrown, so a
+ * bad connection can't pass for "not in the library".
+ */
 async function resolveExerciseId(name: string): Promise<string | null> {
-  try {
-    const found = await api.library.exercises({ q: name, take: 12 });
-    if (!found.items.length) return null;
-    const key = normName(name);
+  for (const candidate of [name, ...(EXERCISE_ALIASES[name] ?? [])]) {
+    // the largest page the server gives: results are alphabetical, so an exact match can sit far down
+    const found = await api.library.exercises({ q: candidate, take: 100 });
+    const key = normName(candidate);
     const exact = found.items.find((e) => normName(e.name) === key);
     if (exact) return exact.id;
-    const contains = found.items.find((e) => normName(e.name).includes(key) || key.includes(normName(e.name)));
-    return (contains ?? found.items[0]).id;
-  } catch {
-    return null;
   }
+  return null;
 }
 
 // The API has no RPE / warm-up fields on a workout exercise, so they ride in
@@ -116,7 +127,8 @@ async function toWorkoutExercises(exercises: TemplateExercise[]) {
       supersetType: e.supersetGroup != null ? "superset" : "straight",
     });
   }
-  if (!out.length && exercises.length) throw new Error("None of these exercises were found in the library.");
+  // all or nothing: never save a routine with exercises quietly missing
+  if (missing.length) throw new Error(`Not saved. Not in the exercise library: ${missing.join(", ")}.`);
   return out;
 }
 
@@ -215,7 +227,13 @@ export const startQuick = () => api.sessions.start({ name: "Quick workout" });
 export async function startRepeat(s: WorkoutSession): Promise<WorkoutSession> {
   if (s.workoutId) return api.sessions.start({ workoutId: s.workoutId });
   const session = await api.sessions.start({ name: s.name });
-  for (const p of s.performances) await api.sessions.addPerformance(session.id, p.exerciseId, p.order).catch(() => {});
+  try {
+    for (const p of s.performances) await api.sessions.addPerformance(session.id, p.exerciseId, p.order);
+  } catch (e) {
+    // don't leave a half-copied workout running
+    await api.sessions.abandon(session.id).catch(() => {});
+    throw e;
+  }
   return api.sessions.get(session.id);
 }
 
@@ -225,6 +243,8 @@ export async function saveSessionAsTemplate(s: WorkoutSession): Promise<Template
     const reps = working.map((x) => x.reps).filter((r): r is number => r != null);
     return {
       name: p.exercise.name,
+      // the workout already knows which exercise it was: no lookup by name
+      exerciseId: p.exerciseId,
       sets: Math.max(1, working.length),
       repsMin: reps.length ? Math.min(...reps) : 8,
       repsMax: reps.length ? Math.max(...reps) : 12,

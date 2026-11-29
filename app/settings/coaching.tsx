@@ -1,4 +1,5 @@
 import { Pressable, View } from "react-native";
+import { useSaveNotificationSettings } from "@/lib/use-notification-sync";
 import { usePrefs, useProgression, useSettings } from "@/api/settings";
 import { useTheme } from "@/theme/theme-provider";
 import { colors, radius } from "@/theme/tokens";
@@ -21,6 +22,7 @@ export function RadioRow({ active, onPress, title, body }: { active: boolean; on
 }
 
 export default function Coaching() {
+  const saveToAccount = useSaveNotificationSettings();
   useTheme();
   const { bundle, update, setGating } = useSettings();
   const prog = useProgression();
@@ -46,7 +48,7 @@ export default function Coaching() {
         </View>
       </Card>
       <Card title="Trainer behavior">
-        <SettingRow title="Proactive trainer check-ins" hint="Kai reaches out between sessions with nudges and observations." right={<Toggle value={prefs.notifications.trainerCheckins} onChange={(v) => update({ prefs: { notifications: { trainerCheckins: v } } })} />} />
+        <SettingRow title="Proactive trainer check-ins" hint="Kai reaches out between sessions with nudges and observations." right={<Toggle value={prefs.notifications.trainerCheckins} onChange={(v) => { update({ prefs: { notifications: { trainerCheckins: v } } }); saveToAccount({ trainerCheckins: v }); }} />} />
         <SettingRow last title="Camera form tracking" hint="Analyze exercise technique using your device's camera." right={<Toggle value={prefs.camera.formTracking} onChange={(v) => update({ prefs: { camera: { formTracking: v } } })} />} />
       </Card>
     </Screen>

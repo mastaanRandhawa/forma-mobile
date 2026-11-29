@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { AppState, Linking, View } from "react-native";
 import { usePrefs, useSettings } from "@/api/settings";
 import { setDevicePrefs, useDevicePrefs } from "@/lib/device-prefs";
+import { useSaveNotificationSettings } from "@/lib/use-notification-sync";
 import { permissionState, requestPermission, syncWorkoutReminders, type PermissionState } from "@/lib/reminders";
 import { useTheme } from "@/theme/theme-provider";
 import { Screen } from "@/components/ui/screen";
@@ -31,6 +32,7 @@ export default function NotificationsSettings() {
   const prefs = usePrefs();
   const { update } = useSettings();
   const device = useDevicePrefs();
+  const saveToAccount = useSaveNotificationSettings();
   const [perm, setPerm] = useState<PermissionState>("undetermined");
 
   useEffect(() => {
@@ -52,6 +54,7 @@ export default function NotificationsSettings() {
       }
     }
     update({ prefs: { notifications: { [key]: v } } });
+    saveToAccount({ [key]: v });
     if (key === "workoutReminders") {
       await resync(v);
       if (v) toast.success(`Reminders on · ${device.preferredDays.map((d) => WEEKDAYS[d]).join(", ") || "no days set"} at ${label(device.reminderHour, device.reminderMinute)}`);
@@ -82,6 +85,7 @@ export default function NotificationsSettings() {
                 active={device.reminderHour === t.h && device.reminderMinute === t.m}
                 onPress={() => {
                   setDevicePrefs({ reminderHour: t.h, reminderMinute: t.m });
+                  saveToAccount({}, { hour: t.h, minute: t.m });
                   void resync(true, t.h, t.m);
                 }}
               />
