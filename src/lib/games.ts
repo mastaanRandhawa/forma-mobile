@@ -6,7 +6,7 @@
  * Design rule: a game must fit inside a normal rest (60–120 s) and end on its
  * own, so the next set — not the next round — is what comes after it.
  */
-import { useEffect, useSyncExternalStore } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import type { Ionicons } from "@expo/vector-icons";
 import { readJSON, writeJSON } from "./storage";
 
@@ -48,10 +48,12 @@ export interface GameStats {
   restRuns: number;
   /** date → true once that day's challenge was hit */
   challenges: Record<string, boolean>;
+  /** games whose how-to-play has been shown */
+  seen: Partial<Record<GameId, boolean>>;
 }
 
 const KEY = "forma.games.stats";
-const EMPTY: GameStats = { bests: {}, days: [], restSeconds: 0, restRuns: 0, challenges: {} };
+const EMPTY: GameStats = { bests: {}, days: [], restSeconds: 0, restRuns: 0, challenges: {}, seen: {} };
 let stats: GameStats = EMPTY;
 let loaded: Promise<void> | null = null;
 const listeners = new Set<() => void>();
@@ -68,6 +70,31 @@ function save(next: GameStats) {
   stats = next;
   writeJSON(KEY, next);
   listeners.forEach((l) => l());
+}
+
+export function markSeen(id: GameId) {
+  void load().then(() => stats.seen[id] || save({ ...stats, seen: { ...stats.seen, [id]: true } }));
+}
+
+export function resetBest(id: GameId) {
+  void load().then(() => {
+    const bests = { ...stats.bests };
+    delete bests[id];
+    save({ ...stats, bests });
+  });
+}
+
+/** Clears scores, streak and rest counters. Tutorials stay dismissed. */
+export function resetStats() {
+  void load().then(() => save({ ...EMPTY, seen: stats.seen }));
+}
+
+/** null until stats are read from storage, so a tutorial never flashes by mistake. */
+export function useSeen(id: GameId): boolean | null {
+  const s = useGameStats();
+  const [ready, setReady] = useState(false);
+  useEffect(() => void load().then(() => setReady(true)), []);
+  return ready ? !!s.seen[id] : null;
 }
 
 export function useGameStats(): GameStats {

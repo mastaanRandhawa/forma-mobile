@@ -2,6 +2,7 @@
  * Goals (website: pages/Goals.tsx) — templates for common targets plus custom
  * goals, in-progress vs completed sections, quick logging, target edits.
  */
+import { rangeError, toNumber } from "@/lib/validate";
 import { useState } from "react";
 import { Alert, Pressable, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
@@ -131,11 +132,11 @@ function GoalsScreen() {
         <SectionHeading title="Custom" />
         <Field label="name" value={custom.label} onChangeText={(label) => setCustom((c) => ({ ...c, label }))} placeholder="Mobility minutes" maxLength={40} />
         <View style={{ flexDirection: "row", gap: 10 }}>
-          <View style={{ flex: 1 }}><Field label="target" value={custom.target} onChangeText={(target) => setCustom((c) => ({ ...c, target }))} keyboardType="decimal-pad" /></View>
+          <View style={{ flex: 1 }}><Field label="target" value={custom.target} onChangeText={(target) => setCustom((c) => ({ ...c, target }))} keyboardType="decimal-pad" error={rangeError(custom.target, 0.1, 1_000_000)} /></View>
           <View style={{ flex: 1 }}><Field label="unit" value={custom.unit} onChangeText={(unit) => setCustom((c) => ({ ...c, unit }))} placeholder="min" maxLength={12} /></View>
         </View>
         <PillTabs value={custom.cadence} onChange={(cadence) => setCustom((c) => ({ ...c, cadence }))} options={[{ value: "daily", label: "Daily" }, { value: "weekly", label: "Weekly" }]} />
-        <Button label="Save goal" loading={busy === "custom"} disabled={!custom.label.trim() || !(parseFloat(custom.target) > 0)} onPress={() => create({ key: `custom-${custom.label.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-")}`, label: custom.label.trim(), target: parseFloat(custom.target), unit: custom.unit.trim() || "×", cadence: custom.cadence })} />
+        <Button label="Save goal" loading={busy === "custom"} disabled={!custom.label.trim() || !custom.target.trim() || !!rangeError(custom.target, 0.1, 1_000_000)} onPress={() => create({ key: `custom-${custom.label.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-")}`, label: custom.label.trim(), target: toNumber(custom.target), unit: custom.unit.trim() || "×", cadence: custom.cadence })} />
       </Sheet>
 
       <GoalLogSheet goal={logGoal} onClose={() => setLogGoal(null)} onLogged={(g) => goals.mutate((goals.data ?? []).map((x) => (x.id === g.id ? { ...x, ...g } : x)))} />
@@ -149,8 +150,8 @@ function GoalsScreen() {
           { label: "Remove goal", icon: "trash-outline", destructive: true, onPress: () => remove(menu) },
         ] : []}
       />
-      <Sheet visible={!!editing} onClose={() => setEditing(null)} title={editing ? `${editing.label} target` : ""} footer={<Button label="Save target" disabled={!(parseFloat(newTarget) > 0)} onPress={() => editing && create({ key: editing.key, label: editing.label, target: parseFloat(newTarget), unit: editing.unit, cadence: editing.cadence, tone: editing.tone }).then(() => setEditing(null))} />}>
-        <Field label={`target (${editing?.unit ?? ""})`} value={newTarget} onChangeText={setNewTarget} keyboardType="decimal-pad" autoFocus />
+      <Sheet visible={!!editing} onClose={() => setEditing(null)} title={editing ? `${editing.label} target` : ""} footer={<Button label="Save target" disabled={!newTarget.trim() || !!rangeError(newTarget, 0.1, 1_000_000)} onPress={() => editing && create({ key: editing.key, label: editing.label, target: toNumber(newTarget), unit: editing.unit, cadence: editing.cadence, tone: editing.tone }).then(() => setEditing(null))} />}>
+        <Field label={`target (${editing?.unit ?? ""})`} value={newTarget} onChangeText={setNewTarget} keyboardType="decimal-pad" autoFocus error={rangeError(newTarget, 0.1, 1_000_000)} />
       </Sheet>
     </Screen>
   );

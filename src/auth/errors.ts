@@ -21,6 +21,7 @@ export function mapAuthError(error: unknown): string {
     if (error.code === "account_locked") return error.message || "Too many attempts. Try again later or reset your password.";
     if (BY_CODE[error.code]) return BY_CODE[error.code];
     if (error.status === 429) return BY_CODE.too_many_requests;
+    if (error.status >= 500) return "The server had a problem. Try again in a moment.";
     return error.message || "Something went wrong.";
   }
   if (error instanceof Error && /network request failed|failed to fetch/i.test(error.message)) {

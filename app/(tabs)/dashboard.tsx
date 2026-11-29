@@ -295,7 +295,7 @@ export default function Dashboard() {
               <Text color="secondary" numberOfLines={3}>{kai.text}</Text>
             </View>
             {kai.id ? (
-              <PressScale hitSlop={12} accessibilityLabel="Dismiss insight" onPress={async () => { const id = kai.id!; setDismissed(id); await api.trainer.dismissInsight(id).catch(() => {}); dash.refetch(); }}>
+              <PressScale hitSlop={12} accessibilityLabel="Dismiss insight" onPress={async () => { const id = kai.id!; setDismissed(id); try { await api.trainer.dismissInsight(id); dash.refetch(); } catch (e) { setDismissed(null); toast.error(errorMessage(e as Error)); } }}>
                 <Ionicons name="close" size={18} color={colors.textTertiary} />
               </PressScale>
             ) : <Ionicons name="chevron-forward" size={18} color={colors.textTertiary} style={{ alignSelf: "center" }} />}

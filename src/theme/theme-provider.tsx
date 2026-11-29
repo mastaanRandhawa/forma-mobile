@@ -1,4 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import { toast } from "@/components/ui/toast";
 import { useColorScheme } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { api } from "@/api/client";
@@ -133,6 +134,7 @@ export function ThemeProvider({ children, authKey, reduceMotion }: { children: R
         const s = await api.customization.setSlot(slot, id);
         apply(s.owned, s.equipped as Record<CustomizationSlot, string>, s.balance);
       } catch {
+        toast.error("Couldn't save that look. Check your connection.");
         void refresh();
       }
     },
@@ -147,6 +149,7 @@ export function ThemeProvider({ children, authKey, reduceMotion }: { children: R
         const s = await api.customization.equip(item.id);
         apply(s.owned, s.equipped as Record<CustomizationSlot, string>, s.balance);
       } catch {
+        toast.error("Couldn't equip that. Check your connection.");
         void refresh();
       }
     },

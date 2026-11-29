@@ -13,12 +13,12 @@ import * as Haptics from "expo-haptics";
 import * as ImagePicker from "expo-image-picker";
 import { CameraView, useCameraPermissions } from "expo-camera";
 import { api } from "@/api/client";
-import { errorMessage } from "@/api/hooks";
+import { useResource, errorMessage } from "@/api/hooks";
 import type { FavoriteFood, Food, FoodDay, FoodSearchResult, FoodSource, MealType, RecentFood } from "@/api/types";
 import { MEALS, MEAL_LABEL, macroMeta, previewNutrition, round, sourceLabel } from "@/lib/food";
 import { colors, fonts, radius } from "@/theme/tokens";
 import { Button, Chip } from "../ui/controls";
-import { EmptyState, PillTabs, Sheet, Stepper, Toggle } from "../ui/extra";
+import { EmptyState, PillTabs, Sheet, Stepper, Toggle, InlineError } from "../ui/extra";
 import { toast } from "../ui/toast";
 import { Label, Num, Text } from "../ui/text";
 
@@ -228,10 +228,9 @@ function ScanTab({ onPick, onManual, onCustom, onPhoto }: { onPick: (p: Picked) 
 }
 
 function RecentTab({ onPick }: { onPick: (p: Picked) => void }) {
-  const [items, setItems] = useState<RecentFood[] | null>(null);
-  useEffect(() => {
-    api.food.recent(25).then(setItems).catch(() => setItems([]));
-  }, []);
+  const res = useResource<RecentFood[]>("food:recent", () => api.food.recent(25));
+  const items = res.data;
+  if (res.error && !items) return <InlineError message={errorMessage(res.error)} onRetry={res.refetch} />;
   if (!items) return <ActivityIndicator color={colors.pinkSoft} style={{ marginVertical: 20 }} />;
   if (!items.length) return <EmptyState title="Nothing logged yet" body="Foods you log show up here for one-tap re-logging." />;
   return (
@@ -245,10 +244,15 @@ function RecentTab({ onPick }: { onPick: (p: Picked) => void }) {
 
 function FavoritesTab({ onPick }: { onPick: (p: Picked) => void }) {
   const [items, setItems] = useState<FavoriteFood[] | null>(null);
-  const reload = () => api.food.favorites().then(setItems).catch(() => setItems([]));
+  const [failed, setFailed] = useState<string | null>(null);
+  const reload = () => {
+    setFailed(null);
+    return api.food.favorites().then(setItems).catch((e) => setFailed(errorMessage(e as Error)));
+  };
   useEffect(() => {
     void reload();
   }, []);
+  if (failed && !items) return <InlineError message={failed} onRetry={() => void reload()} />;
   if (!items) return <ActivityIndicator color={colors.pinkSoft} style={{ marginVertical: 20 }} />;
   if (!items.length) return <EmptyState title="No favorites yet" body="Star a food on its serving screen to keep it here." />;
   return (
@@ -266,7 +270,7 @@ function FavoritesTab({ onPick }: { onPick: (p: Picked) => void }) {
               onPress={() =>
                 Alert.alert("Remove favorite?", `${f.foodName} will be removed from your favorites.`, [{ text: "Cancel", style: "cancel" }, { text: "Remove", style: "destructive", onPress: async () => {
                   setItems((cur) => cur?.filter((x) => x.id !== f.id) ?? null);
-                  await api.food.removeFavorite(f.id).catch(() => void reload());
+                  await api.food.removeFavorite(f.id).catch((e) => { toast.error(errorMessage(e as Error)); void reload(); });
                 } }])
               }
             >
@@ -290,7 +294,11 @@ function NumField({ label, value, onChange, flex = 1 }: { label: string; value: 
 
 function ManualTab({ meal, date, photo, onClearPhoto, onLogged, onPickCustom }: { meal: MealType; date: string; photo: string | null; onClearPhoto: () => void; onLogged: (d: FoodDay) => void; onPickCustom: (p: Picked) => void }) {
   const [mine, setMine] = useState<Food[] | null>(null);
-  const reload = () => api.food.customs().then(setMine).catch(() => setMine([]));
+  const [mineError, setMineError] = useState<string | null>(null);
+  const reload = () => {
+    setMineError(null);
+    return api.food.customs().then(setMine).catch((e) => setMineError(errorMessage(e as Error)));
+  };
   useEffect(() => {
     void reload();
   }, []);
@@ -332,6 +340,7 @@ function ManualTab({ meal, date, photo, onClearPhoto, onLogged, onPickCustom }: 
   };
   return (
     <>
+      {mineError ? <InlineError message={`Couldn't load your foods. ${mineError}`} onRetry={() => void reload()} /> : null}
       {photo ? (
         <View style={{ flexDirection: "row", alignItems: "center", gap: 10, padding: 10, borderRadius: radius.small, backgroundColor: colors.surface }}>
           <Ionicons name="image-outline" size={18} color={colors.textSecondary} />
@@ -355,7 +364,7 @@ function ManualTab({ meal, date, photo, onClearPhoto, onLogged, onPickCustom }: 
                   onPress={() =>
                     Alert.alert("Delete custom food?", `${food.name} will be deleted. Past log entries keep their numbers.`, [{ text: "Cancel", style: "cancel" }, { text: "Delete", style: "destructive", onPress: async () => {
                       setMine((cur) => cur?.filter((x) => x.id !== food.id) ?? null);
-                      await api.food.deleteCustom(food.sourceId).catch(() => void reload());
+                      await api.food.deleteCustom(food.sourceId).catch((e) => { toast.error(errorMessage(e as Error)); void reload(); });
                     } }])
                   }
                 >

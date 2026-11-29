@@ -1,17 +1,19 @@
 /**
  * Muscle Match — eight exercises from the RepDB catalogue; pick the main
- * muscle each one works. Wrong options never include any of the exercise's
- * primary muscles, so every question has exactly one right answer.
+ * muscle each one works. Wrong options never include a muscle the exercise
+ * works at all, or a near-neighbour of the answer, so every question has
+ * exactly one defensible answer.
  */
-import { useEffect, useState } from "react";
-import { Image, View } from "react-native";
+import { useCallback, useEffect, useState } from "react";
+import { ActivityIndicator, Image, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
 import { repdbImage, type RepDbCatalogEntry } from "@/lib/repdb";
 import { shuffle } from "@/lib/games";
 import { useTheme } from "@/theme/theme-provider";
 import { colors, radius } from "@/theme/tokens";
-import { ProgressBar } from "@/components/ui/controls";
+import { Button, ProgressBar } from "@/components/ui/controls";
+import { ErrorState } from "@/components/ui/extra";
 import { PressScale } from "@/components/ui/pressable";
 import { SoftSurface } from "@/components/ui/surface";
 import { Label, Num, Text } from "@/components/ui/text";
@@ -19,6 +21,9 @@ import type { GameProps } from "./host";
 
 const COUNT = 8;
 const MUSCLES = ["Chest", "Back", "Lats", "Shoulders", "Biceps", "Triceps", "Quads", "Hamstrings", "Glutes", "Calves", "Abs", "Traps"];
+
+/** too close to offer as a wrong answer for one another */
+const RELATED = [["Back", "Lats", "Traps"]];
 
 type Question = { name: string; img: string | null; answer: string; options: string[] };
 
@@ -40,32 +45,36 @@ function buildQuiz(): Question[] {
   }
   return picks.map((e) => {
     const answer = e.primary[0];
-    const wrong = shuffle(MUSCLES.filter((m) => !e.primary.includes(m))).slice(0, 3);
+    const near = RELATED.find((g) => g.includes(answer)) ?? [];
+    const wrong = shuffle(MUSCLES.filter((m) => !e.primary.includes(m) && !e.secondary.includes(m) && !near.includes(m))).slice(0, 3);
     return { name: e.name, img: repdbImage(e.imgStart ?? e.imgEnd), answer, options: shuffle([answer, ...wrong]) };
   });
 }
 
-export function MuscleMatch({ onDone }: GameProps) {
+export function MuscleMatch({ onDone, paused }: GameProps) {
   useTheme();
   const [quiz] = useState(buildQuiz);
   const [idx, setIdx] = useState(0);
   const [score, setScore] = useState(0);
   const [picked, setPicked] = useState<string | null>(null);
   const q = quiz[idx];
+  const wrong = !!picked && picked !== q?.answer;
 
-  // after answering, pause briefly on the feedback, then move on
+  const advance = useCallback(() => {
+    if (idx + 1 >= quiz.length) {
+      onDone(score, score >= quiz.length - 1 ? "Anatomy expert." : score >= quiz.length / 2 ? "Solid — you know your lifts." : "Every rep counts. Go again next rest.");
+      return;
+    }
+    setPicked(null);
+    setIdx(idx + 1);
+  }, [idx, quiz.length, score, onDone]);
+
+  // a right answer moves on by itself; a wrong one waits so the answer can be read
   useEffect(() => {
-    if (!picked) return;
-    const t = setTimeout(() => {
-      if (idx + 1 >= quiz.length) {
-        onDone(score, score >= COUNT - 1 ? "Anatomy expert." : score >= COUNT / 2 ? "Solid — you know your lifts." : "Every rep counts. Go again next rest.");
-        return;
-      }
-      setPicked(null);
-      setIdx(idx + 1);
-    }, 800);
+    if (!picked || wrong || paused) return;
+    const t = setTimeout(advance, 800);
     return () => clearTimeout(t);
-  }, [picked, idx, quiz.length, score, onDone]);
+  }, [picked, wrong, paused, advance]);
 
   const choose = (m: string) => {
     if (picked || !q) return;
@@ -75,7 +84,7 @@ export function MuscleMatch({ onDone }: GameProps) {
     Haptics.notificationAsync(right ? Haptics.NotificationFeedbackType.Success : Haptics.NotificationFeedbackType.Error).catch(() => {});
   };
 
-  if (!q) return null;
+  if (!q) return <ErrorState message="Couldn't build the quiz. Restart to try again." />;
   return (
     <View style={{ flex: 1, gap: 14 }}>
       <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "flex-end" }}>
@@ -92,13 +101,15 @@ export function MuscleMatch({ onDone }: GameProps) {
 
       <SoftSurface style={{ flex: 1, padding: 18, alignItems: "center", justifyContent: "center", gap: 10 }}>
         {q.img ? (
-          <Image source={{ uri: q.img }} style={{ width: "100%", flex: 1, maxHeight: 220, minHeight: 100, borderRadius: radius.small, backgroundColor: "#fff" }} resizeMode="contain" accessibilityIgnoresInvertColors />
+          <QuizImage key={q.img} uri={q.img} />
         ) : (
           <Ionicons name="barbell-outline" size={56} color={colors.textTertiary} />
         )}
         <Text variant="heading" style={{ textAlign: "center" }}>{q.name}</Text>
-        <Text variant="meta" color="tertiary">Which muscle does this mainly work?</Text>
+        <Text variant="meta" color={wrong ? "danger" : "tertiary"} accessibilityLiveRegion="polite">{wrong ? `It mainly works the ${q.answer.toLowerCase()}.` : "Which muscle does this mainly work?"}</Text>
       </SoftSurface>
+
+      {wrong ? <Button label={idx + 1 >= quiz.length ? "See score" : "Next question"} size="sm" onPress={advance} /> : null}
 
       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 10 }}>
         {q.options.map((m) => {
@@ -107,7 +118,7 @@ export function MuscleMatch({ onDone }: GameProps) {
           const bg = picked && isAnswer ? "rgba(79,214,166,0.22)" : isPicked ? "rgba(255,107,74,0.22)" : colors.surface;
           const border = picked && isAnswer ? colors.jade : isPicked ? colors.coral : "transparent";
           return (
-            <PressScale key={m} onPress={() => choose(m)} haptic={false} accessibilityLabel={m}
+            <PressScale key={m} onPress={() => choose(m)} haptic={false} accessibilityLabel={`Answer ${m}`}
               style={{ width: "48%", flexGrow: 1, height: 68, borderRadius: radius.small, backgroundColor: bg, borderWidth: 1.5, borderColor: border, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6 }}>
               {picked && isAnswer ? <Ionicons name="checkmark-circle" size={18} color={colors.jade} /> : picked && isPicked ? <Ionicons name="close-circle" size={18} color={colors.coral} /> : null}
               <Text style={{ fontSize: 17 }}>{m}</Text>
@@ -115,6 +126,25 @@ export function MuscleMatch({ onDone }: GameProps) {
           );
         })}
       </View>
+    </View>
+  );
+}
+
+/** The picture is a hint, not the question: if it can't load, the name still is. */
+function QuizImage({ uri }: { uri: string }) {
+  const [state, setState] = useState<"loading" | "ok" | "failed">("loading");
+  if (state === "failed") {
+    return (
+      <View style={{ alignItems: "center", gap: 6 }}>
+        <Ionicons name="image-outline" size={40} color={colors.textTertiary} />
+        <Text variant="meta" color="tertiary">Picture unavailable — go by the name.</Text>
+      </View>
+    );
+  }
+  return (
+    <View style={{ width: "100%", flex: 1, maxHeight: 220, minHeight: 80, borderRadius: radius.small, overflow: "hidden", backgroundColor: "#fff" }}>
+      <Image source={{ uri }} style={{ flex: 1 }} resizeMode="contain" onLoad={() => setState("ok")} onError={() => setState("failed")} accessibilityIgnoresInvertColors />
+      {state === "loading" ? <ActivityIndicator color="#888" style={{ position: "absolute", alignSelf: "center", top: "45%" }} /> : null}
     </View>
   );
 }

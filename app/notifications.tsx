@@ -70,7 +70,12 @@ export default function Notifications() {
   };
   const markAll = async () => {
     patch((l) => l.map((x) => ({ ...x, readAt: x.readAt ?? new Date().toISOString() })));
-    await api.notifications.markAllRead().catch(() => n.refetch());
+    try {
+      await api.notifications.markAllRead();
+    } catch (e) {
+      toast.error(errorMessage(e as Error));
+      n.refetch();
+    }
   };
 
   if (n.initialLoading) return <Screen><PageHeader title="Notifications" /><PageSkeleton /></Screen>;

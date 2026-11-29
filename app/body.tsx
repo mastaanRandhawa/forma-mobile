@@ -19,7 +19,7 @@ import { gated } from "@/components/feature-gate";
 import { colors } from "@/theme/tokens";
 import { Pinned, Screen } from "@/components/ui/screen";
 import { ProgressBar } from "@/components/ui/controls";
-import { AreaChart, Card, EmptyState, ErrorState, PageHeader, PillTabs, Segmented, Sheet, Skel } from "@/components/ui/extra";
+import { AreaChart, Card, EmptyState, ErrorState, InlineError, PageHeader, PillTabs, Segmented, Sheet, Skel } from "@/components/ui/extra";
 import { Label, Text } from "@/components/ui/text";
 
 const ACT = HEAT_STOPS;
@@ -109,7 +109,7 @@ function BodyScreen() {
               </View>
             ))}
           </>
-        ) : detail.error ? <Text color="secondary">Couldn't load this muscle.</Text> : <Skel h={120} r={20} />}
+        ) : detail.error ? <InlineError message={errorMessage(detail.error)} onRetry={detail.refetch} /> : <Skel h={120} r={20} />}
       </Sheet>
     </Screen>
   );

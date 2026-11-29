@@ -26,7 +26,7 @@ import { Pinned, Screen } from "@/components/ui/screen";
 import { Button, Chip, SectionHeading } from "@/components/ui/controls";
 import { FadeSwap, ListFooter, SkelRows, useGrowingList, useIncremental } from "@/components/ui/loading";
 import { TourTarget } from "@/components/tour/tour";
-import { ActionMenu, Card, EmptyState, ErrorState, PillTabs, Segmented, Sheet, Skel, type MenuAction } from "@/components/ui/extra";
+import { ActionMenu, Card, EmptyState, ErrorState, InlineError, PillTabs, Segmented, Sheet, Skel, type MenuAction } from "@/components/ui/extra";
 import { ExerciseThumb } from "@/components/exercise";
 import { PopoverMenu } from "@/components/ui/popover";
 import { ProfileMenu } from "@/components/profile-menu";
@@ -247,6 +247,10 @@ export default function Workouts() {
               <Text variant="meta" color="secondary" style={{ flex: 1 }} numberOfLines={2}>{week ? `${week.name} · week ${week.current}/${week.total}${week.deload ? " · deload week" : week.current < week.total && week.current % 4 === 3 ? " · deload next week" : ""}` : "No active program"}</Text>
               <Text variant="meta" color="pink">Manage</Text>
             </Pressable>
+          ) : null}
+
+          {[templates, programs, history].some((r) => r.error && !r.data) ? (
+            <InlineError message="Some of your training data couldn't load." onRetry={() => [templates, programs, history].forEach((r) => r.error && r.refetch())} />
           ) : null}
 
           {active.data ? (
@@ -626,6 +630,7 @@ function SetEditSheet({ edit, units, onClose, onSave, onDelete, busy }: { edit: 
       <TextInput value={w} onChangeText={setW} keyboardType="decimal-pad" placeholder="BW" placeholderTextColor={colors.textTertiary} style={field} />
       <Label>REPS</Label>
       <TextInput value={r} onChangeText={setR} keyboardType="number-pad" placeholder="0" placeholderTextColor={colors.textTertiary} style={field} />
+      {!ok && (w.trim() || r.trim()) ? <Text variant="meta" style={{ color: colors.amber }}>Weight must be a number and reps a whole number.</Text> : null}
     </Sheet>
   );
 }
@@ -646,7 +651,8 @@ function EditSessionSheet({ session, onClose, onSave }: { session: WorkoutSessio
     setMins(String(Math.round(session.durationSeconds / 60)));
   }
   const m = Number(mins);
-  const dateOk = /^\d{4}-\d{2}-\d{2}$/.test(date) && !Number.isNaN(Date.parse(date));
+  // round-trip so 2026-02-31 is rejected, and no workouts in the future
+  const dateOk = /^\d{4}-\d{2}-\d{2}$/.test(date) && !Number.isNaN(Date.parse(date)) && ymd(new Date(`${date}T12:00:00`)) === date && date <= ymd(new Date());
   const minsOk = mins.trim() !== "" && Number.isFinite(m) && m >= 0 && m <= 1440;
   const valid = !!name.trim() && dateOk && minsOk;
   const save = () => {
@@ -673,6 +679,8 @@ function EditSessionSheet({ session, onClose, onSave }: { session: WorkoutSessio
       <Label>DURATION (MINUTES)</Label>
       <TextInput value={mins} onChangeText={setMins} maxLength={4} keyboardType="number-pad" style={field} />
       {!dateOk && date ? <Text variant="meta" style={{ color: colors.amber }}>Use a date like 2026-11-20 (not in the future).</Text> : null}
+      {!minsOk ? <Text variant="meta" style={{ color: colors.amber }}>Duration must be 0 to 1440 minutes.</Text> : null}
+      {!name.trim() ? <Text variant="meta" style={{ color: colors.amber }}>Give the workout a name.</Text> : null}
     </Sheet>
   );
 }

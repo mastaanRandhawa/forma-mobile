@@ -17,7 +17,7 @@ import { useAuth } from "@/auth/auth-provider";
 import { fromKg, unitLabel } from "@/lib/workouts";
 import { colors, fonts, radius } from "@/theme/tokens";
 import { Chip } from "./ui/controls";
-import { Sheet } from "./ui/extra";
+import { Sheet, InlineError } from "./ui/extra";
 import { ListFooter, SkelRows } from "./ui/loading";
 import { Label, Text } from "./ui/text";
 
@@ -157,6 +157,7 @@ export function ExerciseDetailSheet({ slug, preview, onClose, onOpenSlug }: { sl
   const [hist, setHist] = useState<ExerciseHistory | null>(null);
   const [error, setError] = useState(false);
   const [frame, setFrame] = useState(0);
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     setDetail(null);
@@ -165,7 +166,7 @@ export function ExerciseDetailSheet({ slug, preview, onClose, onOpenSlug }: { sl
     if (!slug) return;
     api.library.exercise(slug).then(setDetail).catch(() => setError(true));
     api.library.exerciseHistory(slug, 5).then(setHist).catch(() => {});
-  }, [slug]);
+  }, [slug, attempt]);
 
   const ex: Exercise | null = detail ?? (preview && preview.slug === slug ? preview : null);
   // The seeded API exercises have no images/long-form text; the website fills
@@ -188,7 +189,7 @@ export function ExerciseDetailSheet({ slug, preview, onClose, onOpenSlug }: { sl
   return (
     <Sheet visible={!!slug} onClose={onClose} title={ex?.name ?? "Exercise"} eyebrow={ex?.bodyPart ?? ex?.category ?? undefined}>
       {!ex && !error ? <ActivityIndicator color={colors.pinkSoft} style={{ marginVertical: 30 }} /> : null}
-      {error && !ex ? <Text color="secondary">Couldn't load this exercise.</Text> : null}
+      {error && !ex ? <InlineError message="Couldn't load this exercise." onRetry={() => setAttempt((n) => n + 1)} /> : null}
       {ex ? (
         <>
           {frames.length ? (

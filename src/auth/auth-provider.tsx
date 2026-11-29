@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
-import { auth as authClient, session as tokenStore } from "@/api/client";
-import { invalidateResource } from "@/api/hooks";
+import { ApiRequestError, auth as authClient, session as tokenStore } from "@/api/client";
+import { errorMessage, invalidateResource } from "@/api/hooks";
 import type { User } from "@/api/types";
 import { appLock } from "@/lib/app-lock";
 
@@ -10,7 +10,11 @@ interface AuthValue {
   status: AuthStatus;
   user: User | null;
   setUser: (u: User | null) => void;
-  refreshUser: () => Promise<void>;
+  /** false when the server couldn't be reached; the signed-in user is kept */
+  refreshUser: () => Promise<boolean>;
+  /** set when the saved session couldn't be checked at launch */
+  bootError: string | null;
+  retryBoot: () => void;
   signOut: () => Promise<void>;
   signOutEverywhere: () => Promise<void>;
 }
@@ -32,6 +36,7 @@ const statusFor = (u: User | null): AuthStatus => (!u ? "anon" : u.emailVerified
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [status, setStatus] = useState<AuthStatus>("loading");
   const [user, setUserState] = useState<User | null>(null);
+  const [bootError, setBootError] = useState<string | null>(null);
 
   const setUser = useCallback((u: User | null) => {
     setUserState((prev) => {
@@ -45,10 +50,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const refreshUser = useCallback(async () => {
     try {
       setUser(await authClient.me());
-    } catch {
-      setUser(null);
+      setBootError(null);
+      return true;
+    } catch (e) {
+      // only the server saying "not you" signs out; offline or a 500 keeps the session
+      if (e instanceof ApiRequestError && [401, 403, 404].includes(e.status)) setUser(null);
+      else setBootError(errorMessage(e as Error));
+      return false;
     }
   }, [setUser]);
+
+  const [attempt, setAttempt] = useState(0);
+  const retryBoot = useCallback(() => {
+    setBootError(null);
+    setAttempt((n) => n + 1);
+  }, []);
 
   // Restore the session from the keychain on launch.
   useEffect(() => {
@@ -62,7 +78,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return () => {
       alive = false;
     };
-  }, [refreshUser, setUser]);
+  }, [refreshUser, setUser, attempt]);
 
   // A failed refresh anywhere drops us back to the login screen.
   useEffect(
@@ -96,8 +112,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [setUser]);
 
   const value = useMemo(
-    () => ({ status, user, setUser, refreshUser, signOut, signOutEverywhere }),
-    [status, user, setUser, refreshUser, signOut, signOutEverywhere],
+    () => ({ status, user, setUser, refreshUser, bootError, retryBoot, signOut, signOutEverywhere }),
+    [status, user, setUser, refreshUser, bootError, retryBoot, signOut, signOutEverywhere],
   );
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

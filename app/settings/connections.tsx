@@ -2,12 +2,13 @@ import { useState } from "react";
 import { Platform, View } from "react-native";
 import * as WebBrowser from "expo-web-browser";
 import { api } from "@/api/client";
-import { useResource } from "@/api/hooks";
+import { errorMessage, useResource } from "@/api/hooks";
+import { toast } from "@/components/ui/toast";
 import { usePrefs, useSettings } from "@/api/settings";
 import type { DeviceConnection } from "@/api/types";
 import { useTheme } from "@/theme/theme-provider";
 import { Screen } from "@/components/ui/screen";
-import { Card, PageHeader, SettingRow, Toggle } from "@/components/ui/extra";
+import { Card, InlineError, PageHeader, SettingRow, Toggle } from "@/components/ui/extra";
 import { Button } from "@/components/ui/controls";
 import { Text } from "@/components/ui/text";
 
@@ -45,7 +46,7 @@ export default function Connections() {
         devices.refetch();
       } else setMsg(r.message ?? `${key} isn't configured on this deployment.`);
     } catch (e) {
-      setMsg(e instanceof Error ? e.message : `${key} isn't available.`);
+      setMsg(errorMessage(e as Error));
     } finally {
       setBusy(null);
     }
@@ -57,14 +58,18 @@ export default function Connections() {
       setMsg(`${key}: ${r.ingested} new reading${r.ingested === 1 ? "" : "s"}.`);
       devices.refetch();
     } catch (e) {
-      setMsg(e instanceof Error ? e.message : "Sync failed");
+      setMsg(`Sync failed. ${errorMessage(e as Error)}`);
     } finally {
       setBusy(null);
     }
   }
   async function disconnect(key: string) {
     setBusy(key);
-    await api.me.disconnectDevice(key).catch(() => {});
+    try {
+      await api.me.disconnectDevice(key);
+    } catch (e) {
+      toast.error(`Couldn't disconnect. ${errorMessage(e as Error)}`);
+    }
     setBusy(null);
     devices.refetch();
   }
@@ -76,6 +81,7 @@ export default function Connections() {
         <SettingRow last title={healthName} hint="Syncs steps, sleep, HRV and resting heart rate. Requires a development build with health permissions." />
       </Card>
       <Card title="Wearables">
+        {devices.error ? <InlineError message={`Couldn't check your devices. ${errorMessage(devices.error)}`} onRetry={devices.refetch} /> : null}
         {WEARABLES.map(({ key, name }, i) => {
           const c = by[key];
           const connected = c?.oauthConnected;

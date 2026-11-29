@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { emailError } from "@/lib/validate";
 import { View } from "react-native";
 import { Link, useRouter } from "expo-router";
 import { auth } from "@/api/client";
@@ -10,6 +11,7 @@ import { Text } from "@/components/ui/text";
 export default function ForgotPassword() {
   const [email, setEmail] = useState("");
   const [pending, setPending] = useState(false);
+  const [emailTouched, setEmailTouched] = useState(false);
   const [sent, setSent] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [devToken, setDevToken] = useState<string | undefined>();
@@ -48,9 +50,9 @@ export default function ForgotPassword() {
         </>
       ) : (
         <>
-          <Field label="email" value={email} onChangeText={setEmail} autoCapitalize="none" autoComplete="email" keyboardType="email-address" />
+          <Field label="email" value={email} onChangeText={setEmail} autoCapitalize="none" autoComplete="email" keyboardType="email-address" onSubmitEditing={() => email && !emailError(email) && void submit()} error={emailTouched ? emailError(email) : null} onBlur={() => setEmailTouched(true)} />
           {error ? <Text variant="meta" color="danger">{error}</Text> : null}
-          <Button label="Send reset link" onPress={submit} loading={pending} disabled={!email} />
+          <Button label="Send reset link" onPress={submit} loading={pending} disabled={!email || !!emailError(email)} />
         </>
       )}
     </AuthShell>

@@ -52,7 +52,9 @@ export default function VerifyEmail() {
 
   async function check() {
     setBusy("check");
-    await refreshUser();
+    setNote(null);
+    const ok = await refreshUser();
+    setNote(ok ? "Not verified yet. Open the link in the email, then try again." : "Couldn't reach the server. Check your connection and try again.");
     setBusy(null);
   }
 

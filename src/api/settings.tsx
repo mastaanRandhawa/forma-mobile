@@ -8,6 +8,7 @@
  * In demo mode every change is persisted to localStorage so the app behaves like
  * a real one without a server.
  */
+import { toast } from "@/components/ui/toast";
 import {
   createContext,
   useCallback,
@@ -246,6 +247,7 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
           const fresh = await api.me.updateSettings(serverPatch);
           setBundle((cur) => ({ ...fresh, prefs: cur.prefs }));
         } catch (e) {
+          toast.error("Setting not synced. It's kept on this device only.");
           setError(e instanceof Error ? e : new Error(String(e)));
         }
       }
@@ -289,6 +291,7 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
           const r = await api.me.progression.setGating(on);
           setBundle((prev) => ({ ...prev, progression: r }));
         } catch (e) {
+          toast.error("Couldn't sync that change to your account.");
           setError(e instanceof Error ? e : new Error(String(e)));
         }
       }

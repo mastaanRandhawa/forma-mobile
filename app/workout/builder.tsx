@@ -19,7 +19,7 @@ import { colors, fonts, radius } from "@/theme/tokens";
 import { ExercisePicker, ExerciseThumb } from "@/components/exercise";
 import { Screen } from "@/components/ui/screen";
 import { Button, Field } from "@/components/ui/controls";
-import { Card, PageHeader, PageSkeleton, Stepper, Toggle } from "@/components/ui/extra";
+import { Card, PageHeader, PageSkeleton, Stepper, Toggle, ErrorState } from "@/components/ui/extra";
 import { toast } from "@/components/ui/toast";
 import { Label, Text } from "@/components/ui/text";
 
@@ -47,6 +47,8 @@ export default function WorkoutBuilder() {
   const [picking, setPicking] = useState(false);
   const [saving, setSaving] = useState<"save" | "start" | "dup" | null>(null);
   const skipAutosave = useRef(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [attempt, setAttempt] = useState(0);
 
   // load: saved draft → existing template → preset → blank
   useEffect(() => {
@@ -62,7 +64,8 @@ export default function WorkoutBuilder() {
           if (p) base = { name: `${p.name} (my copy)`, description: p.description, exercises: p.exercises.map((e) => ({ ...e })) };
         }
       } catch (e) {
-        toast.error(errorMessage(e as Error));
+        if (alive) setLoadError(errorMessage(e as Error));
+        return;
       }
       const saved = await readRaw<Draft>(draftKey(draftId));
       if (!alive) return;
@@ -76,7 +79,7 @@ export default function WorkoutBuilder() {
     return () => {
       alive = false;
     };
-  }, [id, from, draftId]);
+  }, [id, from, draftId, attempt]);
 
   // autosave
   useEffect(() => {
@@ -175,6 +178,7 @@ export default function WorkoutBuilder() {
       },
     ]);
 
+  if (loadError) return <Screen><PageHeader title="Edit workout" /><ErrorState message={loadError} onRetry={() => { setLoadError(null); setAttempt((n) => n + 1); }} /></Screen>;
   if (!loaded) return <Screen><PageHeader title={id ? "Edit workout" : "Create workout"} /><PageSkeleton /></Screen>;
 
   return (

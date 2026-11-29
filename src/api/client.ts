@@ -74,7 +74,8 @@ export const session = {
     }
     if (accessToken) return true;
     if (!refreshToken) return false;
-    return doRefresh();
+    // "unreachable" keeps the session: the app offers a retry instead of the login screen
+    return (await doRefresh()) !== "rejected";
   },
   hasRestored: () => restoreAttempted,
   /** Subscribe to auth changes (login / logout / refresh failure). */
@@ -148,7 +149,28 @@ interface Opts {
   _retry?: boolean;
 }
 
-let refreshInFlight: Promise<boolean> | null = null;
+type RefreshResult = "ok" | "rejected" | "unreachable";
+let refreshInFlight: Promise<RefreshResult> | null = null;
+
+/** Nothing may spin forever. AI, import and export calls are allowed longer. */
+const TIMEOUT_MS = 20_000;
+const SLOW_TIMEOUT_MS = 90_000;
+const SLOW_PATHS = /chat|trainer|generate|insights|barcode|import|export|sync|upload/;
+
+async function fetchWithTimeout(url: string, init: RequestInit, ms: number): Promise<Response> {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), ms);
+  try {
+    return await fetch(url, { ...init, signal: ctrl.signal });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+const unreachable = (code: "network" | "timeout") =>
+  new ApiRequestError(0, {
+    error: { code, message: code === "timeout" ? "The server took too long to answer. Try again." : "Can't reach the server. Check your connection." },
+  } as T.ApiError);
 
 const TIMEZONE = (() => {
   try {
@@ -158,25 +180,26 @@ const TIMEZONE = (() => {
   }
 })();
 
-async function doRefresh(): Promise<boolean> {
-  if (!refreshToken) return false;
+/** Only the server rejecting the token signs you out — a dropped connection or a 500 must not. */
+async function doRefresh(): Promise<RefreshResult> {
+  if (!refreshToken) return "rejected";
   if (!refreshInFlight)
     refreshInFlight = (async () => {
       try {
-        const res = await fetch(`${BASE_URL}/auth/refresh`, {
+        const res = await fetchWithTimeout(`${BASE_URL}/auth/refresh`, {
           method: "POST",
           headers: { "content-type": "application/json", "x-client-platform": "native" },
           body: JSON.stringify({ refreshToken }),
-        });
-        if (!res.ok) {
+        }, TIMEOUT_MS);
+        if (res.status === 400 || res.status === 401 || res.status === 403) {
           setTokens(null);
-          return false;
+          return "rejected";
         }
+        if (!res.ok) return "unreachable";
         setTokens((await res.json()) as T.Tokens);
-        return true;
+        return "ok";
       } catch {
-        setTokens(null);
-        return false;
+        return "unreachable";
       } finally {
         refreshInFlight = null;
       }
@@ -203,25 +226,33 @@ async function request<R>(path: string, opts: Opts = {}): Promise<R> {
 
   let res: Response;
   try {
-    res = await fetch(url, {
+    res = await fetchWithTimeout(url, {
       method,
       headers,
       body: body === undefined ? undefined : JSON.stringify(body),
-    });
-  } catch {
+    }, SLOW_PATHS.test(path) ? SLOW_TIMEOUT_MS : TIMEOUT_MS);
+  } catch (e) {
+    // a slow reply isn't proof of being offline
+    if ((e as Error).name === "AbortError") throw unreachable("timeout");
     setOnline(false);
-    throw new ApiRequestError(0, { error: { code: "network", message: "Can't reach the server. Check your connection." } } as T.ApiError);
+    throw unreachable("network");
   }
   setOnline(true);
 
-  if (res.status === 401 && auth && !opts._retry && (await doRefresh())) {
-    return request<R>(path, { ...opts, _retry: true });
+  if (res.status === 401 && auth && !opts._retry) {
+    const refreshed = await doRefresh();
+    if (refreshed === "ok") return request<R>(path, { ...opts, _retry: true });
+    if (refreshed === "unreachable") throw unreachable("network");
   }
 
   if (res.status === 204) return undefined as R;
 
   const payload = await res.json().catch(() => undefined);
   if (!res.ok) throw new ApiRequestError(res.status, payload as T.ApiError);
+  // a 200 that isn't JSON (captive portal, proxy page) is a failure, not "no data"
+  if (payload === undefined && res.status !== 202 && res.headers.get("content-type")?.includes("text/html")) {
+    throw new ApiRequestError(res.status, { error: { code: "bad_response", message: "The server sent an unexpected reply. Try again." } } as T.ApiError);
+  }
   return payload as R;
 }
 

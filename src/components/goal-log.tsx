@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { rangeError, toNumber } from "@/lib/validate";
 import { TextInput, View } from "react-native";
 import { api } from "@/api/client";
 import { errorMessage, invalidateResource } from "@/api/hooks";
@@ -13,9 +14,10 @@ import { Text } from "./ui/text";
 export function GoalLogSheet({ goal, onClose, onLogged }: { goal: GoalWithProgress | null; onClose: () => void; onLogged: (g: GoalWithProgress) => void }) {
   const [val, setVal] = useState("");
   const [busy, setBusy] = useState<"inc" | "set" | null>(null);
+  const invalid = rangeError(val, 0, 1_000_000);
   const run = async (mode: "increment" | "set") => {
-    const n = parseFloat(val.replace(",", "."));
-    if (!goal || !Number.isFinite(n) || (mode === "increment" && n === 0)) return;
+    const n = toNumber(val);
+    if (!goal || invalid || !Number.isFinite(n) || (mode === "increment" && n === 0)) return;
     setBusy(mode === "set" ? "set" : "inc");
     try {
       const g = await api.goals.log(goal.id, n, mode);
@@ -43,8 +45,8 @@ export function GoalLogSheet({ goal, onClose, onLogged }: { goal: GoalWithProgre
       title={goal ? `Log ${goal.label.toLowerCase()}` : ""}
       footer={
         <View style={{ flexDirection: "row", gap: 10 }}>
-          <View style={{ flex: 1 }}><Button label="Add" variant="accent" loading={busy === "inc"} disabled={!val} onPress={() => run("increment")} /></View>
-          <View style={{ flex: 1 }}><Button label="Set total" variant="ghost" loading={busy === "set"} disabled={!val} onPress={() => run("set")} /></View>
+          <View style={{ flex: 1 }}><Button label="Add" variant="accent" loading={busy === "inc"} disabled={!val || !!invalid} onPress={() => run("increment")} /></View>
+          <View style={{ flex: 1 }}><Button label="Set total" variant="ghost" loading={busy === "set"} disabled={!val || !!invalid} onPress={() => run("set")} /></View>
         </View>
       }
     >
@@ -53,6 +55,7 @@ export function GoalLogSheet({ goal, onClose, onLogged }: { goal: GoalWithProgre
         <TextInputBig value={val} onChange={setVal} />
         <Text color="tertiary" style={{ marginBottom: 10 }}>{goal?.unit}</Text>
       </View>
+      {invalid ? <Text variant="meta" color="danger">{invalid}</Text> : null}
     </Sheet>
   );
 }

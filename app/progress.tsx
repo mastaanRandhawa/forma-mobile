@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { rangeError } from "@/lib/validate";
 import { Alert, Pressable, TextInput, View } from "react-native";
 import { useRouter } from "expo-router";
 import { api } from "@/api/client";
@@ -13,7 +14,7 @@ import { gated } from "@/components/feature-gate";
 import { colors, fonts } from "@/theme/tokens";
 import { Screen } from "@/components/ui/screen";
 import { Button, Chip, ProgressBar, SectionHeading } from "@/components/ui/controls";
-import { AreaChart, Card, Dial, EmptyState, MiniBars, PageHeader, PageSkeleton, PillTabs, ScrubChart, Segmented, Sheet, Sparkline } from "@/components/ui/extra";
+import { AreaChart, Card, Dial, EmptyState, MiniBars, PageHeader, PageSkeleton, PillTabs, ScrubChart, Segmented, Sheet, Sparkline, InlineError } from "@/components/ui/extra";
 import { Label, Num, Text } from "@/components/ui/text";
 import { YearHeatmap } from "@/components/year-heatmap";
 import { liftBalance } from "@/lib/lift-balance";
@@ -97,11 +98,14 @@ function ProgressScreen() {
 
   if (overview.initialLoading && cons.initialLoading) return <Screen><PageHeader title="Progress" /><PageSkeleton /></Screen>;
   const c = cons.data;
-  const noData = !overview.data?.sessions;
+  const noData = !!overview.data && !overview.data.sessions;
+  const sources = [overview, cons, prs, load, patterns, corr, meas, muscles, strength];
+  const failed = sources.filter((r) => r.error && !r.data);
 
   return (
     <Screen onRefresh={() => Promise.all([overview.reload(), cons.reload(), prs.reload(), load.reload(), patterns.reload(), corr.reload(), meas.reload(), muscles.reload(), strength.reload()])}>
       <PageHeader title="Your trends" subtitle={overview.data?.summary} />
+      {failed.length ? <InlineError message={`Some trends couldn't load. ${errorMessage(failed[0].error)}`} onRetry={() => failed.forEach((r) => r.refetch())} /> : null}
       {noData ? <EmptyState title="Nothing to chart yet" body="Finish a workout and your trends appear here." /> : null}
 
       <Quiet widgetKey="progress-stats"><View style={{ flexDirection: "row", gap: 10, marginBottom: 14 }}>
@@ -305,11 +309,13 @@ function GoalWeightSheet({ visible, units, current, onClose }: { visible: boolea
   const [v, setV] = useState("");
   const u = unitLabel(units);
   const n = parseFloat(v.replace(",", "."));
-  const ok = Number.isFinite(n) && n > 0;
+  const invalid = units === "metric" ? rangeError(v, 20, 320, u) : rangeError(v, 50, 700, u);
+  const ok = Number.isFinite(n) && n > 0 && !invalid;
   return (
     <Sheet visible={visible} onClose={onClose} title="Goal weight" eyebrow="bodyweight">
       <Text color="secondary">Draws a dashed line on your bodyweight chart and shows how far you are from it. Kept on this device.</Text>
       <TextInput value={v} onChangeText={setV} keyboardType="decimal-pad" placeholder={current != null ? String(current) : `goal (${u})`} placeholderTextColor={colors.textTertiary} style={{ height: 52, borderRadius: 16, backgroundColor: colors.surfaceRecessed, paddingHorizontal: 14, color: colors.textPrimary, fontFamily: fonts.num, fontSize: 18 }} />
+      {invalid ? <Text variant="meta" color="danger">{invalid}</Text> : null}
       <Button label="Save goal" disabled={!ok} onPress={() => { setDevicePrefs({ weightGoalKg: Math.round(toKg(n, units) * 10) / 10 }); setV(""); onClose(); }} />
       {current != null ? <Button label="Remove goal" variant="ghost" onPress={() => { setDevicePrefs({ weightGoalKg: null }); setV(""); onClose(); }} /> : null}
     </Sheet>
@@ -324,6 +330,14 @@ function MeasureSheet({ visible, units, entry, onClose, onSaved }: { visible: bo
   const [busy, setBusy] = useState(false);
   const n = (s: string) => { const x = parseFloat(s.replace(",", ".")); return Number.isFinite(x) && x > 0 ? x : undefined; };
   const cm = (s: string) => { const x = n(s); return x == null ? undefined : metric ? x : Math.round(x * 2.54 * 10) / 10; };
+  const limits: Record<keyof typeof v, [number, number]> = {
+    weight: metric ? [20, 320] : [50, 700],
+    bodyFat: [2, 70],
+    waist: metric ? [30, 250] : [12, 100],
+    chest: metric ? [30, 250] : [12, 100],
+    arm: metric ? [10, 90] : [4, 36],
+  };
+  const invalid = (Object.keys(v) as (keyof typeof v)[]).filter((k) => rangeError(v[k], ...limits[k]));
   const any = Object.values(v).some((x) => n(x) != null);
   const remove = () =>
     Alert.alert("Delete this entry?", "It's removed from your history and charts. This can't be undone.", [
@@ -357,12 +371,13 @@ function MeasureSheet({ visible, units, entry, onClose, onSaved }: { visible: bo
     <View key={key} style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
       <Text style={{ flex: 1 }}>{label}</Text>
       <TextInput value={v[key]} onChangeText={(t) => setV((s) => ({ ...s, [key]: t }))} keyboardType="decimal-pad" placeholder="—" placeholderTextColor={colors.textTertiary} style={{ width: 96, height: 44, borderRadius: 14, backgroundColor: colors.surfaceRecessed, paddingHorizontal: 12, color: colors.textPrimary, fontFamily: fonts.num, fontSize: 16, textAlign: "right" }} />
-      <Text color="tertiary" style={{ width: 28 }}>{unit}</Text>
+      <Text color={invalid.includes(key) ? "danger" : "tertiary"} style={{ width: 28 }}>{unit}</Text>
     </View>
   );
   return (
-    <Sheet visible={visible} onClose={onClose} title={entry ? "Edit entry" : "Log measurement"} eyebrow={entry?.recordedAt ? new Date(entry.recordedAt).toLocaleDateString() : "Body"} footer={<><Button label={entry ? "Save changes" : "Save"} variant="accent" loading={busy} disabled={!any} onPress={save} />{entry ? <Button label="Delete entry" variant="text" onPress={remove} /> : null}</>}>
+    <Sheet visible={visible} onClose={onClose} title={entry ? "Edit entry" : "Log measurement"} eyebrow={entry?.recordedAt ? new Date(entry.recordedAt).toLocaleDateString() : "Body"} footer={<><Button label={entry ? "Save changes" : "Save"} variant="accent" loading={busy} disabled={!any || invalid.length > 0} onPress={save} />{entry ? <Button label="Delete entry" variant="text" onPress={remove} /> : null}</>}>
       <Text variant="meta" color="tertiary">Fill in whatever you measured today — everything is optional.</Text>
+      {invalid.length ? <Text variant="meta" color="danger">{`Check ${invalid.map((k) => (k === "bodyFat" ? "body fat" : k)).join(", ")}: ${rangeError(v[invalid[0]], ...limits[invalid[0]])}`}</Text> : null}
       {row("weight", "Bodyweight", metric ? "kg" : "lb")}
       {row("bodyFat", "Body fat", "%")}
       {row("waist", "Waist", metric ? "cm" : "in")}

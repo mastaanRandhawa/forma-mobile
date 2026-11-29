@@ -6,7 +6,7 @@
 import { useEffect, useRef, useState } from "react";
 import { View } from "react-native";
 import * as Haptics from "expo-haptics";
-import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
+import Animated, { cancelAnimation, Easing, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
 import { motion } from "@/lib/motion";
 import { useTheme } from "@/theme/theme-provider";
 import { colors } from "@/theme/tokens";
@@ -23,28 +23,44 @@ const PHASES = [
   { label: "Hold", scale: 0.55 },
 ] as const;
 
-export function Breathe({ onDone }: GameProps) {
+export function Breathe({ onDone, paused: held }: GameProps) {
   useTheme();
   const [tick, setTick] = useState(0); // seconds elapsed
   const scale = useSharedValue(0.55);
   const done = useRef(false);
+  const [stopped, setStopped] = useState(false);
+  const paused = held || stopped;
 
   useEffect(() => {
+    if (paused) return;
     const t = setInterval(() => setTick((s) => s + 1), 1000);
     return () => clearInterval(t);
-  }, []);
+  }, [paused]);
 
   const phaseIdx = Math.floor(tick / STEP) % PHASES.length;
   const breaths = Math.floor(tick / (STEP * PHASES.length));
   const phase = PHASES[phaseIdx];
   const count = STEP - (tick % STEP);
 
-  // each phase change: animate the circle and give a soft tap
+  // seconds left in this phase, for resuming the animation part-way
+  const countRef = useRef(count);
+  countRef.current = count;
+
+  // each phase change (or resume): move the circle over what's left of the phase
   useEffect(() => {
-    if (breaths >= BREATHS) return;
-    scale.set(withTiming(phase.scale, { duration: motion.reduced ? 0 : STEP * 1000, easing: Easing.inOut(Easing.sin) }));
+    if (breaths >= BREATHS || paused) {
+      cancelAnimation(scale);
+      return;
+    }
+    scale.set(withTiming(phase.scale, { duration: motion.reduced ? 0 : countRef.current * 1000, easing: Easing.inOut(Easing.sin) }));
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
-  }, [phaseIdx, breaths, phase.scale, scale]);
+  }, [phaseIdx, breaths, phase.scale, scale, paused]);
+
+  const finish = () => {
+    if (done.current) return;
+    done.current = true;
+    onDone(breaths, breaths ? "Good reset." : "Stopped before a full breath, so it isn't counted.");
+  };
 
   useEffect(() => {
     if (breaths >= BREATHS && !done.current) {
@@ -63,8 +79,11 @@ export function Breathe({ onDone }: GameProps) {
         <Animated.View style={[{ position: "absolute", width: 260, height: 260, borderRadius: 130, backgroundColor: "rgba(131,233,244,0.22)", borderWidth: 2, borderColor: colors.cyan }, circle]} />
         <Num size={56}>{count}</Num>
       </View>
-      <Text variant="heading" accessibilityLiveRegion="polite">{phase.label}</Text>
-      <Button label="I'm ready" variant="secondary" onPress={() => !done.current && ((done.current = true), onDone(Math.max(1, breaths), "Good reset."))} style={{ alignSelf: "stretch", marginTop: "auto" }} />
+      <Text variant="heading" accessibilityLiveRegion="polite">{stopped ? "Paused" : phase.label}</Text>
+      <View style={{ alignSelf: "stretch", marginTop: "auto", gap: 8 }}>
+        <Button label={stopped ? "Resume" : "Pause"} variant={stopped ? "primary" : "secondary"} onPress={() => setStopped((s) => !s)} />
+        <Button label="I'm ready" variant="secondary" onPress={finish} />
+      </View>
     </View>
   );
 }

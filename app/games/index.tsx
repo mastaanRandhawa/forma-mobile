@@ -3,12 +3,13 @@
  * sets is doing something that ends with the rest timer instead of a feed.
  * During a workout, the rest card opens these directly (workout/play).
  */
-import { View } from "react-native";
+import { Alert, View } from "react-native";
 import { useRouter } from "expo-router";
-import { streakOf, useGameStats, type GameId } from "@/lib/games";
+import { resetStats, streakOf, useGameStats, type GameId } from "@/lib/games";
 import { useTheme } from "@/theme/theme-provider";
 import { Screen } from "@/components/ui/screen";
 import { PageHeader } from "@/components/ui/extra";
+import { Button } from "@/components/ui/controls";
 import { SoftSurface } from "@/components/ui/surface";
 import { Label, Num, Text } from "@/components/ui/text";
 import { ChallengeBanner, GameList } from "@/components/games/list";
@@ -35,6 +36,9 @@ export default function GamesHub() {
       <Text variant="meta" color="tertiary" style={{ textAlign: "center", marginTop: 14 }}>
         Rest minutes count time spent here during a workout rest instead of somewhere else on your phone. Scores stay on this device.
       </Text>
+      {stats.days.length || stats.restSeconds ? (
+        <Button label="Reset all game scores" variant="text" onPress={() => Alert.alert("Reset all game scores?", "Bests, streak and rest counters go back to zero. This can't be undone.", [{ text: "Cancel", style: "cancel" }, { text: "Reset", style: "destructive", onPress: resetStats }])} />
+      ) : null}
     </Screen>
   );
 }

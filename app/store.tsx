@@ -13,7 +13,7 @@ import { useCustomization, useTheme } from "@/theme/theme-provider";
 import { colors, radius } from "@/theme/tokens";
 import { Screen } from "@/components/ui/screen";
 import { Button, Chip, ProgressBar, SectionHeading } from "@/components/ui/controls";
-import { Card, PageHeader, PageSkeleton } from "@/components/ui/extra";
+import { Card, ErrorState, PageHeader, PageSkeleton } from "@/components/ui/extra";
 import { Label, Num, Text } from "@/components/ui/text";
 import { swatchColors } from "@/lib/swatch";
 
@@ -108,6 +108,7 @@ function StoreScreen() {
   }
 
   if (wallet.initialLoading) return <Screen><PageHeader title="Store" /><PageSkeleton /></Screen>;
+  if (wallet.error && !wallet.data) return <Screen><PageHeader title="Store" /><ErrorState message={errorMessage(wallet.error)} onRetry={wallet.refetch} /></Screen>;
 
   return (
     <Screen onRefresh={() => Promise.all([wallet.reload(), rewards.reload()])}>

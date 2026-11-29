@@ -1,13 +1,16 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Alert, TextInput, View } from "react-native";
 import { api } from "@/api/client";
+import { errorMessage, useResource } from "@/api/hooks";
+import { toast } from "@/components/ui/toast";
+import { rangeError } from "@/lib/validate";
 import { useAuth } from "@/auth/auth-provider";
 import type { Equipment, InjuryNote, ProfilePatch } from "@/api/types";
 import { DAYS, DURATIONS, ENVIRONMENTS, EXPERIENCE, GOALS, GOAL_LABELS, KG_TO_LB, LB_TO_KG } from "@/lib/profile-options";
 import { useTheme } from "@/theme/theme-provider";
 import { colors, fonts } from "@/theme/tokens";
 import { Screen } from "@/components/ui/screen";
-import { Card, PageHeader, SettingRow, Segmented } from "@/components/ui/extra";
+import { Card, InlineError, PageHeader, SettingRow, Segmented } from "@/components/ui/extra";
 import { Button, Chip } from "@/components/ui/controls";
 import { Label, Text } from "@/components/ui/text";
 import { setDevicePrefs, useDevicePrefs } from "@/lib/device-prefs";
@@ -20,8 +23,10 @@ export default function TrainingProfile() {
   useTheme();
   const { user, setUser } = useAuth();
   const [open, setOpen] = useState<string | null>(null);
-  const [equipment, setEquipment] = useState<(Equipment & { owned: boolean })[]>([]);
-  const [injuries, setInjuries] = useState<InjuryNote[]>([]);
+  const eq = useResource<(Equipment & { owned: boolean })[]>("me-equipment", () => api.me.equipment());
+  const inj = useResource<InjuryNote[]>("me-injuries", () => api.me.injuries());
+  const equipment = eq.data ?? [];
+  const injuries = inj.data ?? [];
   const [injury, setInjury] = useState("");
   const [weight, setWeight] = useState("");
   const device = useDevicePrefs();
@@ -32,32 +37,53 @@ export default function TrainingProfile() {
     void syncWorkoutReminders({ enabled: prefs.notifications.workoutReminders, days: next, hour: device.reminderHour, minute: device.reminderMinute });
   };
 
-  useEffect(() => {
-    api.me.equipment().then(setEquipment).catch(() => {});
-    api.me.injuries().then(setInjuries).catch(() => {});
-  }, []);
-
   if (!user) return null;
   const imperial = user.unitPreference === "imperial";
 
   async function save(p: ProfilePatch) {
     try {
       setUser(await api.me.update(p));
-    } catch {
-      /* surfaced by the unchanged value */
+    } catch (e) {
+      toast.error(`Not saved. ${errorMessage(e as Error)}`);
     }
   }
   const toggleRow = (id: string) => setOpen((o) => (o === id ? null : id));
 
   async function toggleEquip(key: string) {
+    const before = equipment;
     const next = equipment.map((e) => (e.key === key ? { ...e, owned: !e.owned } : e));
-    setEquipment(next);
-    await api.me.setEquipment(next.filter((e) => e.owned).map((e) => e.key)).catch(() => {});
+    eq.mutate(next);
+    try {
+      await api.me.setEquipment(next.filter((e) => e.owned).map((e) => e.key));
+    } catch (e) {
+      eq.mutate(before);
+      toast.error(`Not saved. ${errorMessage(e as Error)}`);
+    }
   }
+  async function removeInjury(id: string) {
+    try {
+      await api.me.deleteInjury(id);
+      inj.mutate(injuries.filter((x) => x.id !== id));
+    } catch (e) {
+      toast.error(errorMessage(e as Error));
+    }
+  }
+  async function addInjury() {
+    try {
+      const added = await api.me.addInjury(injury.trim());
+      inj.mutate([...injuries, added]);
+      setInjury("");
+    } catch (e) {
+      // keep what was typed so it can be sent again
+      toast.error(errorMessage(e as Error));
+    }
+  }
+  const weightError = imperial ? rangeError(weight, 50, 700, "lb") : rangeError(weight, 20, 320, "kg");
 
   return (
     <Screen>
       <PageHeader title="Training profile" subtitle="Edit any field directly — changes save as you make them." />
+      {eq.error || inj.error ? <InlineError message="Couldn't load your equipment and limitations." onRetry={() => { eq.refetch(); inj.refetch(); }} /> : null}
       <Card>
         <SettingRow title="Goal" hint={user.fitnessGoal ? GOAL_LABELS[user.fitnessGoal] : "Not set"} onPress={() => toggleRow("goal")} />
         {open === "goal" && (
@@ -110,10 +136,10 @@ export default function TrainingProfile() {
         {open === "inj" && (
           <View style={{ gap: 10, paddingBottom: 12 }}>
             {injuries.map((i) => (
-              <Chip key={i.id} label={`${i.tag}${i.note ? ` — ${i.note}` : ""}  ✕`} active onPress={() => Alert.alert("Remove this limitation?", `"${i.tag}" will no longer be considered when planning workouts.`, [{ text: "Cancel", style: "cancel" }, { text: "Remove", style: "destructive", onPress: async () => { await api.me.deleteInjury(i.id).catch(() => {}); setInjuries((l) => l.filter((x) => x.id !== i.id)); } }])} />
+              <Chip key={i.id} label={`${i.tag}${i.note ? ` — ${i.note}` : ""}  ✕`} active onPress={() => Alert.alert("Remove this limitation?", `"${i.tag}" will no longer be considered when planning workouts.`, [{ text: "Cancel", style: "cancel" }, { text: "Remove", style: "destructive", onPress: () => void removeInjury(i.id) }])} />
             ))}
             <TextInput value={injury} onChangeText={setInjury} placeholder="e.g. left shoulder — no heavy overhead pressing" placeholderTextColor={colors.textTertiary} multiline style={{ minHeight: 70, borderRadius: 16, borderWidth: 1, borderColor: colors.lineSoft, backgroundColor: colors.surface, padding: 14, color: colors.textPrimary, fontFamily: fonts.regular, fontSize: 15 }} />
-            <Button label="Add" variant="ghost" disabled={!injury.trim()} onPress={async () => { const n = await api.me.addInjury(injury.trim()).catch(() => null); if (n) setInjuries((l) => [...l, n]); setInjury(""); }} />
+            <Button label="Add" variant="ghost" disabled={!injury.trim()} onPress={addInjury} />
           </View>
         )}
         <SettingRow title="Units" hint={imperial ? "lb · in" : "kg · cm"} onPress={() => toggleRow("units")} />
@@ -127,7 +153,8 @@ export default function TrainingProfile() {
           <View style={{ gap: 10, paddingVertical: 8 }}>
             <Label>BODYWEIGHT ({imperial ? "LB" : "KG"})</Label>
             <TextInput value={weight} onChangeText={setWeight} keyboardType="decimal-pad" placeholder={imperial ? "175" : "80"} placeholderTextColor={colors.textTertiary} style={{ height: 50, borderRadius: 16, borderWidth: 1, borderColor: colors.lineSoft, backgroundColor: colors.surface, paddingHorizontal: 14, color: colors.textPrimary, fontFamily: fonts.regular, fontSize: 16 }} />
-            <Button label="Save" variant="ghost" onPress={() => { const n = parseFloat(weight); if (n > 0) { void save({ weightKg: imperial ? n * LB_TO_KG : n }); setOpen(null); } }} />
+            {weightError ? <Text variant="meta" color="danger">{weightError}</Text> : null}
+            <Button label="Save" variant="ghost" disabled={!weight.trim() || !!weightError} onPress={() => { const n = parseFloat(weight.replace(",", ".")); void save({ weightKg: imperial ? n * LB_TO_KG : n }); setOpen(null); }} />
           </View>
         )}
       </Card>
