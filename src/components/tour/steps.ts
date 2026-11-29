@@ -27,8 +27,8 @@ export const TOUR_STEPS: TourStep[] = [
   // Navigation
   { id: "dock", route: "/dashboard", target: "dock", pinned: true, icon: "swap-horizontal-outline", title: "Get around", body: "Home, Train, Nutrition and Coach. Tap a tab, or press and hold, then slide across to switch." },
   // Train
-  { id: "train-tabs", route: "/workouts", target: "train-tabs", icon: "calendar-outline", title: "Plan, review, reuse", body: "Today is your session, History is what you've done, and Templates holds saved and prebuilt workouts." },
-  { id: "train-start", route: "/workouts", target: "train-start", icon: "play-circle-outline", title: "Start training", body: "Start your planned workout, or Quick start to begin an empty one and add exercises as you go." },
+  { id: "train-tabs", route: "/workouts", target: "train-tabs", icon: "calendar-outline", title: "Your plan first", body: "My plan is the week built from your answers, History is what you've done, and Library holds saved and prebuilt workouts." },
+  { id: "train-start", route: "/workouts", target: "train-start", icon: "play-circle-outline", title: "Start training", body: "Start your planned session from My plan, or Quick start to begin an empty one." },
   { id: "train-create", route: "/workouts", target: "train-create", icon: "add-circle-outline", title: "Build your own", body: "Create a custom workout from the exercise library and save it as a template." },
   { id: "train-insights", route: "/workouts", target: "train-insights", icon: "stats-chart-outline", title: "Insights and tools", body: "Progress, body map, records, goals and the exercise library are all here." },
   // Nutrition

@@ -18,6 +18,7 @@ import type { GoalWithProgress, Quest, RewardsState } from "@/api/types";
 import { useAuth } from "@/auth/auth-provider";
 import { fromKg, unitLabel } from "@/lib/workouts";
 import { useRewards } from "@/lib/progression";
+import { todayInPlan, usePlan } from "@/lib/plan";
 import { useEquippedItem, useTheme } from "@/theme/theme-provider";
 import { colors, radius, type Tone } from "@/theme/tokens";
 import { CheckinSheet, useCheckins, useTodayCheckin } from "@/components/checkin";
@@ -64,6 +65,7 @@ export default function Dashboard() {
   const readiness = useReadiness();
   const cons = useConsistency(13);
   const planned = usePlannedWorkouts();
+  const plan = usePlan();
   const checkins = useCheckins();
   const today = useTodayCheckin();
   const active = useActiveSession();
@@ -81,7 +83,7 @@ export default function Dashboard() {
 
   const refresh = async () => {
     invalidateResource();
-    await Promise.all([dash, hist, goals, readiness, cons, planned, checkins, active, rewards].map((r) => r.reload()));
+    await Promise.all([dash, hist, goals, readiness, cons, planned, checkins, active, rewards, plan].map((r) => r.reload()));
   };
 
   const sessions = useMemo(() => hist.data ?? [], [hist.data]);
@@ -130,7 +132,14 @@ export default function Dashboard() {
   const activeGoals = (goals.data ?? []).filter((g) => g.active);
   // today's session: the dashboard's scheduled one, else the first planned workout (what Train shows)
   const plannedToday = (planned.data ?? []).find((w) => !w.scheduledDate || new Date(w.scheduledDate).toDateString() === new Date().toDateString());
-  const todayW = d?.todayWorkout
+  // a personal plan wins over the generic first-planned-workout
+  const hasPlan = !!plan.data?.program;
+  const { today: planDay, next: planNext } = todayInPlan(plan.data);
+  const todayW = hasPlan
+    ? planDay && !planDay.done
+      ? { name: planDay.workout.name, meta: `${planDay.workout.estimatedDurationMin ?? 45} min · ${planDay.workout.exercises.length} exercises`, muscles: planDay.workout.targetMuscleKeys }
+      : null
+    : d?.todayWorkout
     ? { name: d.todayWorkout.name, meta: `${d.todayWorkout.durationMin ?? 45} min · ${d.todayWorkout.exercises} exercises`, muscles: d.todayWorkout.muscles }
     : plannedToday
       ? { name: plannedToday.name, meta: `${plannedToday.estimatedDurationMin ?? 45} min · ${plannedToday.exercises.length} exercises`, muscles: plannedToday.targetMuscleKeys }
@@ -267,7 +276,8 @@ export default function Dashboard() {
             name={todayW?.name}
             meta={todayW?.meta}
             muscles={todayW?.muscles ?? []}
-            upcoming={d?.upcomingWorkout?.name}
+            upcoming={hasPlan ? planNext?.workout.name : d?.upcomingWorkout?.name}
+            restDay={hasPlan ? (planDay?.done ? "Done for today" : "Rest day") : undefined}
             generating={generating}
             onPrimary={() => router.push(active.data ? "/workout/active" : "/workouts")}
             onGenerate={generate}
@@ -426,7 +436,7 @@ function ReadinessCard({ loading, score, recommendation, volume, unit, consisten
   );
 }
 
-function TodayCard({ loading, activeName, name, meta, muscles, upcoming, generating, onPrimary, onGenerate, onChoose }: { loading: boolean; activeName?: string; name?: string; meta?: string; muscles: string[]; upcoming?: string; generating: boolean; onPrimary: () => void; onGenerate: () => void; onChoose: () => void }) {
+function TodayCard({ loading, activeName, name, meta, muscles, upcoming, restDay, generating, onPrimary, onGenerate, onChoose }: { restDay?: string; loading: boolean; activeName?: string; name?: string; meta?: string; muscles: string[]; upcoming?: string; generating: boolean; onPrimary: () => void; onGenerate: () => void; onChoose: () => void }) {
   if (loading) return <Skel h={190} r={32} />;
   const has = !!activeName || !!name;
   return (
@@ -445,11 +455,11 @@ function TodayCard({ loading, activeName, name, meta, muscles, upcoming, generat
         </View>
       ) : (
         <View style={{ gap: 6, marginTop: 6 }}>
-          <Text variant="heading">Nothing planned today</Text>
-          <Text color="secondary">{upcoming ? `Up next: ${upcoming}. Or build a session for today.` : "Generate a session around your recovery and goals, or pick one yourself."}</Text>
+          <Text variant="heading">{restDay ?? "Nothing planned today"}</Text>
+          <Text color="secondary">{restDay ? `${upcoming ? `Next in your plan: ${upcoming}. ` : ""}Walking or easy cardio fits today.` : upcoming ? `Up next: ${upcoming}. Or build a session for today.` : "Generate a session around your recovery and goals, or pick one yourself."}</Text>
           <View style={{ marginTop: 14, gap: 2 }}>
-            <Button label="Generate workout" loading={generating} onPress={onGenerate} />
-            <Button label="Choose a workout" variant="text" onPress={onChoose} />
+            {restDay ? <Button label="See my plan" onPress={onChoose} /> : <Button label="Generate workout" loading={generating} onPress={onGenerate} />}
+            {restDay ? null : <Button label="Choose a workout" variant="text" onPress={onChoose} />}
           </View>
         </View>
       )}

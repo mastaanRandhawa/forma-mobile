@@ -1,6 +1,6 @@
 /**
- * Train — Today (the planned workout is the hero; Quick start sits beside it),
- * History (calendar + scannable session list) and Templates (yours, then
+ * Train — My plan (the week built from your survey, with advice), History
+ * (calendar + scannable session list) and Library (your templates, then
  * prebuilt). Create lives in the header. Every start goes through the daily
  * check-in gate when the user asked to be prompted before their first workout.
  */
@@ -9,17 +9,18 @@ import { Alert, Pressable, Share, TextInput, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import { api } from "@/api/client";
-import { errorMessage, invalidateResource, useMuscleBalance, usePlannedWorkouts, useResource, useSessionHistory, useWorkoutTemplates } from "@/api/hooks";
+import { errorMessage, invalidateResource, usePlannedWorkouts, useResource, useSessionHistory, useWorkoutTemplates } from "@/api/hooks";
 import { useProgression } from "@/api/settings";
 import { useAuth } from "@/auth/auth-provider";
 import type { ExerciseSet, Program, WorkoutSession } from "@/api/types";
-import { CATEGORY_LABEL, WORKOUT_TEMPLATES, recommendTemplates, templateExerciseTarget, type Difficulty, type TemplateCategory } from "@/lib/workout-templates";
-import { GOAL_LABELS } from "@/lib/profile-options";
+import { CATEGORY_LABEL, WORKOUT_TEMPLATES, templateExerciseTarget, type Difficulty, type TemplateCategory } from "@/lib/workout-templates";
 import { supersetLetter } from "@/lib/active-session";
 import { shareText, deleteTemplate, duplicateTemplate, fmtDuration, fromKg, presetToRow, renameTemplate, saveSessionAsTemplate, startFromRow, startQuick, startRepeat, toKg, unitLabel, workoutToRow, type TemplateRow, type Units } from "@/lib/workouts";
 import { useTheme } from "@/theme/theme-provider";
 import { HIT, colors, fonts, iconSize, radius } from "@/theme/tokens";
 import { useCheckinGate } from "@/components/checkin";
+import { PlanView } from "@/components/coaching/plan-view";
+import { usePlan } from "@/lib/plan";
 import { useDevicePrefs } from "@/lib/device-prefs";
 import { useActiveSession } from "@/components/workout-bar";
 import { Pinned, Screen } from "@/components/ui/screen";
@@ -37,9 +38,9 @@ import { toast } from "@/components/ui/toast";
 import { Label, Num, Text } from "@/components/ui/text";
 
 const TABS = [
-  { value: "today", label: "Today" },
+  { value: "today", label: "My plan" },
   { value: "history", label: "History" },
-  { value: "templates", label: "Templates" },
+  { value: "templates", label: "Library" },
 ] as const;
 type Tab = (typeof TABS)[number]["value"];
 const fmtDate = (iso: string) => new Date(iso).toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" });
@@ -72,32 +73,19 @@ export default function Workouts() {
   const planned = usePlannedWorkouts();
   const templates = useWorkoutTemplates();
   const history = useSessionHistory();
-  const balance = useMuscleBalance();
+  const plan = usePlan();
   const programs = useResource<Program[]>("programs-list", () => api.programs.list());
   const active = useActiveSession();
 
-  const activeProgram = programs.data?.find((p) => p.active) ?? null;
-  const week = useMemo(() => {
-    if (!activeProgram) return null;
-    const idx = Math.max(0, Math.floor((Date.now() - new Date(activeProgram.createdAt).getTime()) / (7 * 864e5)));
-    const current = Math.min(idx + 1, activeProgram.durationWeeks);
-    return { current, total: activeProgram.durationWeeks, deload: activeProgram.durationWeeks >= 4 && current % 4 === 0, name: activeProgram.name };
-  }, [activeProgram]);
-
-  const today = (planned.data ?? []).find((w) => !w.scheduledDate || new Date(w.scheduledDate).toDateString() === new Date().toDateString()) ?? planned.data?.[0] ?? null;
   const rows = useMemo(() => (templates.data ?? []).map(workoutToRow), [templates.data]);
   // long lists load a page at a time as you scroll
   const pagedHist = useGrowingList<WorkoutSession>("session-history-pg", (take) => api.sessions.list({ status: "completed", take }), 20);
   const myPaged = useIncremental(rows, 8);
-  const recommended = useMemo(
-    () => recommendTemplates({ goal: user?.fitnessGoal ? GOAL_LABELS[user.fitnessGoal].toLowerCase() : null, experience: user?.experienceLevel ?? null, environment: user?.trainingLocation ?? null, equipment: [] }, [], 3).map(presetToRow),
-    [user],
-  );
   const sessions = useMemo(() => history.data ?? [], [history.data]);
 
   const refreshAll = async () => {
     invalidateResource();
-    await Promise.all([planned, templates, history, active, programs].map((r) => r.reload()).concat(pagedHist.reload()));
+    await Promise.all([planned, templates, history, active, programs, plan].map((r) => r.reload()).concat(pagedHist.reload()));
   };
 
   const run = async (key: string, fn: () => Promise<unknown>) => {
@@ -139,15 +127,6 @@ export default function Workouts() {
   const startRow = (row: TemplateRow) => startGuarded(`start:${row.id}`, async () => { setPreview(null); await startFromRow(row); });
   const quick = () => startGuarded("quick", () => startQuick());
   const repeat = (s: WorkoutSession) => startGuarded(`repeat:${s.id}`, async () => { setDetail(null); await startRepeat(s); });
-  const generate = () =>
-    startGuarded("gen", async () => {
-      const focus = (balance.data?.undertrained ?? []).slice(0, 3).map((m) => m.key);
-      const w = (await api.workouts.generate({ focus: focus.length ? focus : ["chest", "back", "quads"], durationMin: user?.sessionLengthTargetMin ?? 45, save: true })) as { id?: string };
-      planned.refetch();
-      if (!w?.id) throw new Error("Couldn't generate a workout. Try a template instead.");
-      await api.sessions.start({ workoutId: w.id });
-    });
-
   const afterTemplates = () => {
     invalidateResource("workout-templates");
     templates.refetch();
@@ -241,17 +220,7 @@ export default function Workouts() {
 
       {tab === "today" && (
         <View style={{ marginTop: 20, gap: 20 }}>
-          {week || (programs.data ?? []).length > 0 ? (
-            <Pressable onPress={() => setProgramsOpen(true)} accessibilityRole="button" accessibilityLabel="Manage programs" style={{ flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 14, minHeight: 44, borderRadius: radius.small, backgroundColor: week?.deload ? "rgba(131,233,244,0.10)" : colors.surface }}>
-              <Ionicons name="calendar-outline" size={iconSize.sm} color={week?.deload ? colors.cyan : colors.textTertiary} />
-              <Text variant="meta" color="secondary" style={{ flex: 1 }} numberOfLines={2}>{week ? `${week.name} · week ${week.current}/${week.total}${week.deload ? " · deload week" : week.current < week.total && week.current % 4 === 3 ? " · deload next week" : ""}` : "No active program"}</Text>
-              <Text variant="meta" color="pink">Manage</Text>
-            </Pressable>
-          ) : null}
-
-          {[templates, programs, history].some((r) => r.error && !r.data) ? (
-            <InlineError message="Some of your training data couldn't load." onRetry={() => [templates, programs, history].forEach((r) => r.error && r.refetch())} />
-          ) : null}
+          {[history].some((r) => r.error && !r.data) ? <InlineError message="Some of your training data couldn't load." onRetry={history.refetch} /> : null}
 
           {active.data ? (
             <Card variant="hero" style={{ marginBottom: 0 }}>
@@ -261,57 +230,17 @@ export default function Workouts() {
             </Card>
           ) : null}
 
-          <Quiet widgetKey="train-today">
-          <Card variant={active.data ? "default" : "hero"} style={{ marginBottom: 0 }}>
-            {planned.initialLoading ? (
-              <View style={{ gap: 10 }}><Skel h={14} w="40%" /><Skel h={24} w="70%" /><Skel h={54} r={27} /></View>
-            ) : planned.error && !planned.data ? (
-              <ErrorState message="Couldn't load your plan." onRetry={planned.refetch} />
-            ) : today ? (
-              <>
-                <Label>{today.scheduledDate ? `SCHEDULED · ${fmtDate(today.scheduledDate).toUpperCase()}` : "YOUR PLAN"}</Label>
-                <Text variant="heading" style={{ marginTop: 6 }}>{today.name}</Text>
-                <Text color="secondary" style={{ marginTop: 2 }}>{[cap(today.targetMuscleKeys.slice(0, 3).join(" · ")), `~${today.estimatedDurationMin ?? user?.sessionLengthTargetMin ?? 45} min`, `${today.exercises.length} exercises`].filter(Boolean).join(" · ")}</Text>
-                <View style={{ marginTop: 14, gap: 10 }}>
-                  {today.exercises.slice(0, 5).map((e) => (
-                    <View key={e.id} style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
-                      <ExerciseThumb uri={e.exercise.imageStartUrl} name={e.exercise.name} size={36} />
-                      <Text numberOfLines={1} style={{ flex: 1 }}>{e.exercise.name}</Text>
-                      <View style={{ minWidth: 76, alignItems: "flex-end" }}>
-                        <Num size={14} color="secondary">{e.targetSets} × {e.targetRepsMin ?? "—"}{e.targetRepsMax && e.targetRepsMax !== e.targetRepsMin ? `–${e.targetRepsMax}` : ""}</Num>
-                        {e.targetWeightKg ? <Text variant="meta" color="tertiary">{fromKg(e.targetWeightKg, units)} {u}</Text> : null}
-                      </View>
-                    </View>
-                  ))}
-                  {today.exercises.length > 5 ? <Text variant="meta" color="tertiary">+{today.exercises.length - 5} more exercises</Text> : null}
-                </View>
-                <TourTarget id="train-start" style={{ marginTop: 18 }}>
-                <View style={{ flexDirection: "row", gap: 10 }}>
-                  <View style={{ flex: 1 }}><Button label={active.data ? "Resume workout" : "Start workout"} loading={busy === `start:${today.id}`} onPress={() => (active.data ? openActive() : startRow(workoutToRow(today)))} /></View>
-                  <Button label="Quick start" variant="secondary" loading={busy === "quick"} onPress={quick} style={{ paddingHorizontal: 18 }} />
-                </View>
-                </TourTarget>
-              </>
-            ) : (
-              <>
-                <Label>TODAY</Label>
-                <Text variant="heading" style={{ marginTop: 6 }}>No workout scheduled</Text>
-                <Text color="secondary" style={{ marginTop: 2 }}>Generate one tuned to your goal, start empty, or pick a template.</Text>
-                <View style={{ flexDirection: "row", gap: 10, marginTop: 18 }}>
-                  <View style={{ flex: 1 }}><Button label="Generate a workout" loading={busy === "gen"} onPress={generate} /></View>
-                  <Button label="Quick start" variant="secondary" loading={busy === "quick"} onPress={quick} style={{ paddingHorizontal: 18 }} />
-                </View>
-                <Button label="Browse templates" variant="text" onPress={() => setTab("templates")} style={{ marginTop: 4 }} />
-              </>
-            )}
-          </Card>
-          </Quiet>
+          <PlanView
+            plan={plan}
+            units={units}
+            resuming={!!active.data}
+            busy={busy}
+            onStart={(w) => (active.data ? openActive() : startRow(workoutToRow(w)))}
+          />
 
-          <View>
-            <SectionHeading title="Recommended" action="All templates" onAction={() => setTab("templates")} />
-            <View style={{ gap: 12 }}>
-              {recommended.map((r) => <WorkoutCard key={r.id} row={r} busy={busy === `start:${r.id}`} onPress={() => setPreview(r)} onStart={() => startRow(r)} />)}
-            </View>
+          <View style={{ flexDirection: "row", gap: 10 }}>
+            <View style={{ flex: 1 }}><Button label="Quick start" variant="secondary" loading={busy === "quick"} onPress={quick} /></View>
+            {(programs.data ?? []).length > 0 ? <View style={{ flex: 1 }}><Button label="Programs" variant="ghost" onPress={() => setProgramsOpen(true)} /></View> : null}
           </View>
 
           <View>
@@ -376,7 +305,7 @@ export default function Workouts() {
             <SectionHeading title="All sessions" />
             <FadeSwap id={pagedHist.initialLoading ? "load" : pagedHist.items.length ? "ready" : "empty"}>
             {pagedHist.initialLoading ? <SkelRows count={5} thumb={40} /> : pagedHist.error && !pagedHist.items.length ? <ErrorState message="Couldn't load history." onRetry={pagedHist.refetch} /> : pagedHist.items.length === 0 ? (
-              <EmptyState title="No sessions yet" body="Your finished workouts land here — volume, duration and any PRs." action="Start today's workout" onAction={() => setTab("today")} />
+              <EmptyState title="No sessions yet" body="Your finished workouts land here — volume, duration and any PRs." action="Open my plan" onAction={() => setTab("today")} />
             ) : (
               <Card variant="compact" style={{ marginBottom: 0 }}><View style={{ gap: 4 }}>{pagedHist.items.map((s) => <SessionRow key={s.id} s={s} units={units} onPress={() => setDetail(s)} />)}</View></Card>
             )}

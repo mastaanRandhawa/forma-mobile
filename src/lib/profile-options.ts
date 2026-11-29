@@ -5,28 +5,28 @@ type Icon = keyof typeof Ionicons.glyphMap;
 
 /** Training-profile option lists — shared by onboarding and Settings › Training (as on the web). */
 export const GOALS: { id: FitnessGoal; label: string; hint: string; icon: Icon }[] = [
-  { id: "lose_fat", label: "Lose fat", hint: "Burn more than you eat, keep your muscle", icon: "flame-outline" },
-  { id: "build_muscle", label: "Build muscle", hint: "Add size with steady volume", icon: "barbell-outline" },
-  { id: "get_stronger", label: "Get stronger", hint: "Heavier lifts, lower reps", icon: "trending-up-outline" },
-  { id: "general_fitness", label: "General fitness", hint: "Feel capable and healthy", icon: "heart-outline" },
-  { id: "athletic_performance", label: "Athletic performance", hint: "Power, speed and conditioning", icon: "speedometer-outline" },
+  { id: "lose_fat", label: "Lose fat", hint: "Keep your muscle", icon: "flame-outline" },
+  { id: "build_muscle", label: "Build muscle", hint: "Add size", icon: "barbell-outline" },
+  { id: "get_stronger", label: "Get stronger", hint: "Heavier lifts", icon: "trending-up-outline" },
+  { id: "general_fitness", label: "General fitness", hint: "Stay healthy", icon: "heart-outline" },
+  { id: "athletic_performance", label: "Athletic performance", hint: "Power and speed", icon: "speedometer-outline" },
   { id: "maintain", label: "Maintain", hint: "Hold what you've built", icon: "shield-checkmark-outline" },
 ];
 export const GOAL_LABELS: Record<string, string> = Object.fromEntries(GOALS.map((g) => [g.id, g.label]));
 
 export const EXPERIENCE: { id: ExperienceLevel; label: string; hint: string; icon: Icon }[] = [
-  { id: "beginner", label: "Beginner", hint: "New, or back after a long break. We'll teach the movements first.", icon: "leaf-outline" },
-  { id: "intermediate", label: "Intermediate", hint: "Training consistently for 6+ months. Progressive overload is familiar.", icon: "bar-chart-outline" },
-  { id: "advanced", label: "Advanced", hint: "Years of structured training. Expect heavier, more specific work.", icon: "trophy-outline" },
+  { id: "beginner", label: "Beginner", hint: "New or returning", icon: "leaf-outline" },
+  { id: "intermediate", label: "Intermediate", hint: "6+ months consistent", icon: "bar-chart-outline" },
+  { id: "advanced", label: "Advanced", hint: "Years of training", icon: "trophy-outline" },
 ];
 
 export const DAYS = [2, 3, 4, 5, 6];
 export const DURATIONS = [30, 45, 60, 75];
 
 export const ENVIRONMENTS: { id: TrainingLocation; label: string; hint: string; icon: Icon }[] = [
-  { id: "gym", label: "Full gym", hint: "Racks, machines, cables and free weights", icon: "business-outline" },
+  { id: "gym", label: "Full gym", hint: "Machines and free weights", icon: "business-outline" },
   { id: "home", label: "Home setup", hint: "Whatever you have at home", icon: "home-outline" },
-  { id: "both", label: "Both", hint: "Some days at the gym, some at home", icon: "swap-horizontal-outline" },
+  { id: "both", label: "Both", hint: "Gym and home", icon: "swap-horizontal-outline" },
 ];
 
 /** Recommended session counts, used to hint the schedule step. */
