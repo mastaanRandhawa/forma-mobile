@@ -19,7 +19,7 @@ export default function Account() {
       <Card title="Account & security">
         {user ? (
           <Text color="secondary" style={{ marginBottom: 6 }}>
-            Signed in as <Text>{user.email}</Text>{!user.emailVerified ? " · email unverified" : ""}.
+            Signed in as <Text>{user.email}</Text>.
           </Text>
         ) : null}
         <SettingRow icon="shield-checkmark-outline" title="Email, password, sessions" onPress={() => router.push("/settings/security")} />

@@ -301,13 +301,6 @@ export const auth = {
     request<{ ok: boolean; devToken?: string }>("/auth/forgot-password", { method: "POST", body: { email }, auth: false }),
   resetPassword: (token: string, password: string) =>
     request<{ ok: boolean }>("/auth/reset-password", { method: "POST", body: { token, password }, auth: false }),
-  verifyEmail: (token: string) =>
-    request<{ ok: boolean }>("/auth/verify-email", { method: "POST", body: { token }, auth: false }),
-  resendVerification: () =>
-    request<{ ok: boolean; alreadyVerified?: boolean; throttled?: boolean; devVerificationToken?: string }>(
-      "/auth/resend-verification",
-      { method: "POST" },
-    ),
   async logout() {
     if (refreshToken)
       await request("/auth/logout", { method: "POST", body: { refreshToken }, auth: false }).catch(() => {});

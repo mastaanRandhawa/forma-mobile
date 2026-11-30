@@ -4,7 +4,7 @@ import { errorMessage, invalidateResource } from "@/api/hooks";
 import type { User } from "@/api/types";
 import { appLock } from "@/lib/app-lock";
 
-export type AuthStatus = "loading" | "authed" | "unverified" | "anon";
+export type AuthStatus = "loading" | "authed" | "anon";
 
 interface AuthValue {
   status: AuthStatus;
@@ -31,7 +31,7 @@ function releaseAppLock() {
   appLock?.setUnlockedFor(0);
 }
 
-const statusFor = (u: User | null): AuthStatus => (!u ? "anon" : u.emailVerified ? "authed" : "unverified");
+const statusFor = (u: User | null): AuthStatus => (u ? "authed" : "anon");
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [status, setStatus] = useState<AuthStatus>("loading");

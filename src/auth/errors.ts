@@ -3,7 +3,6 @@ import { ApiRequestError } from "@/api/client";
 const BY_CODE: Record<string, string> = {
   invalid_credentials: "That email and password don't match.",
   account_inactive: "This account is no longer active.",
-  email_not_verified: "Verify your email address to continue.",
   session_expired: "Your session expired. Sign in again.",
   too_many_requests: "Too many attempts. Wait a few minutes and try again.",
   rate_limited: "Too many attempts. Wait a few minutes and try again.",
@@ -30,7 +29,7 @@ export function mapAuthError(error: unknown): string {
   return error instanceof Error ? error.message : "Something went wrong.";
 }
 
-/** Accept a raw token or any pasted URL containing ?token=… (reset / verify links). */
+/** Accept a raw token or any pasted URL containing ?token=… (reset links). */
 export const extractToken = (s: string) => {
   const m = s.match(/[?&]token=([^&\s]+)/);
   return decodeURIComponent((m ? m[1] : s).trim());

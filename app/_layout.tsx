@@ -74,7 +74,6 @@ function AuthGate() {
     const group = segments[0];
     const inAuth = group === "(auth)";
     if (status === "anon" && !inAuth) router.replace("/login");
-    else if (status === "unverified" && (segments as string[])[1] !== "verify-email") router.replace("/verify-email");
     else if (status === "authed" && needsSurvey(user) && group !== "onboarding") router.replace("/onboarding");
     else if (status === "authed" && inAuth && (segments as string[])[1] !== "reset-password") router.replace("/dashboard");
   }, [status, user, segments, router]);
