@@ -19,15 +19,15 @@ import { swatchColors } from "@/lib/swatch";
 
 // Coins pay for training and recovery — opening the app earns nothing.
 const EARN_WAYS = [
-  { id: "workout", label: "Finish a workout", detail: "40 + 5 per working set · first two each day", coins: "+40–120" },
+  { id: "workout", label: "Finish a workout", detail: "40 + 5 per working set · needs 3 sets and 5 minutes · first two each day", coins: "+40–120" },
   { id: "pr", label: "Set a personal record", detail: "Any lift beats its previous best · up to 3 a session", coins: "+50 each" },
   { id: "comeback", label: "Come back", detail: "First workout after a week or more off", coins: "+60" },
   { id: "quest", label: "Weekly quests", detail: "Three on Home, reset every Monday", coins: "+120–180" },
   { id: "streak", label: "Weekly streak", detail: "Hit your target at 2 / 4 / 8 / 12 / 26 / 52 weeks", coins: "+60–600" },
   { id: "pledge", label: "Keep a pledge", detail: "Stake coins on your week — win it back plus 50%", coins: "+75–300" },
   { id: "checkin", label: "Recovery check-in", detail: "Once a day — rest days count too", coins: "+15" },
-  { id: "goal", label: "Hit a goal", detail: "Every daily or weekly goal you complete", coins: "+30" },
-  { id: "achievement", label: "Unlock an achievement", detail: "One-off payouts for milestones", coins: "+50–200" },
+  { id: "goal", label: "Hit a goal", detail: "Up to two goals a day", coins: "+30" },
+  { id: "achievement", label: "Unlock an achievement", detail: "Each one pays once", coins: "+50–200" },
 ];
 
 // Themes, accent colours and light/dark are free — the store sells the rest.
