@@ -12,7 +12,21 @@
 
   <!-- only these apps are visible to us; avoids QUERY_ALL_PACKAGES. Keep in step with SOCIAL_APPS. -->
   <queries>
-    <package android:name="com.instagram.android com.instagram.barcelona com.zhiliaoapp.musically com.ss.android.ugc.trill com.snapchat.android com.facebook.katana com.facebook.lite com.twitter.android com.reddit.frontpage com.google.android.youtube com.pinterest com.discord com.bereal.ft tv.twitch.android.app com.tumblr" />
+    <package android:name="com.instagram.android" />
+    <package android:name="com.instagram.barcelona" />
+    <package android:name="com.zhiliaoapp.musically" />
+    <package android:name="com.ss.android.ugc.trill" />
+    <package android:name="com.snapchat.android" />
+    <package android:name="com.facebook.katana" />
+    <package android:name="com.facebook.lite" />
+    <package android:name="com.twitter.android" />
+    <package android:name="com.reddit.frontpage" />
+    <package android:name="com.google.android.youtube" />
+    <package android:name="com.pinterest" />
+    <package android:name="com.discord" />
+    <package android:name="com.bereal.ft" />
+    <package android:name="tv.twitch.android.app" />
+    <package android:name="com.tumblr" />
   </queries>
 
   <application>

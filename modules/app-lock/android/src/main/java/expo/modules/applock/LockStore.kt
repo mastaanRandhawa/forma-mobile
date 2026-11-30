@@ -9,7 +9,21 @@ import android.provider.Settings
 
 /** Apps offered for locking. Each must also be listed under <queries> in the manifest. */
 val SOCIAL_APPS = listOf(
-  "com.instagram.android com.instagram.barcelona com.zhiliaoapp.musically com.ss.android.ugc.trill com.snapchat.android com.facebook.katana com.facebook.lite com.twitter.android com.reddit.frontpage com.google.android.youtube com.pinterest com.discord com.bereal.ft tv.twitch.android.app com.tumblr",
+  "com.instagram.android",
+  "com.instagram.barcelona",
+  "com.zhiliaoapp.musically",
+  "com.ss.android.ugc.trill",
+  "com.snapchat.android",
+  "com.facebook.katana",
+  "com.facebook.lite",
+  "com.twitter.android",
+  "com.reddit.frontpage",
+  "com.google.android.youtube",
+  "com.pinterest",
+  "com.discord",
+  "com.bereal.ft",
+  "tv.twitch.android.app",
+  "com.tumblr",
 )
 
 /** What the lock service needs, kept on the device so it works with the app closed and offline. */
