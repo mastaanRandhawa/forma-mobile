@@ -35,7 +35,7 @@ function EmailGroup() {
   const [notice, setNotice] = useState<{ v: "success" | "error"; msg: string } | null>(null);
   return (
     <Card title="Email">
-      <Text color="secondary">Current: <Text>{user?.email}</Text> · {user?.emailVerified ? "verified" : "unverified"}</Text>
+      <Text color="secondary">Current: <Text>{user?.email}</Text></Text>
       <View style={{ gap: 12, marginTop: 12 }}>
         <Field label="new email" value={email} onChangeText={setEmail} autoCapitalize="none" keyboardType="email-address" error={emailError(email)} />
         <Field label="current password" value={pw} onChangeText={setPw} secureTextEntry autoCapitalize="none" />

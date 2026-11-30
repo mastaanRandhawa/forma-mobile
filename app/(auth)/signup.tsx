@@ -51,7 +51,7 @@ export default function Signup() {
   return (
     <AuthShell
       title="Create your account"
-      subtitle="Then verify your email and we'll set up your training."
+      subtitle="Then we'll set up your training."
       footer={
         <View style={{ flexDirection: "row", justifyContent: "center", gap: 6 }}>
           <Text color="secondary">Already have an account?</Text>

@@ -20,15 +20,12 @@ export interface Tokens {
 }
 export interface AuthSession extends Tokens {
   user: User;
-  /** dev-only convenience: the email-verification token, when NODE_ENV !== production */
-  devVerificationToken?: string;
 }
 
 export type AuthErrorCode =
   | "invalid_credentials"
   | "account_locked"
   | "account_inactive"
-  | "email_not_verified"
   | "session_expired"
   | "csrf_failed"
   | "too_many_requests"
@@ -110,8 +107,6 @@ export interface User {
   onboardingCompletedAt: ISODate | null;
   /** null until the survey is saved; absent on servers without it */
   fitnessProfile?: { updatedAt: ISODate } | null;
-  emailVerified: boolean;
-  emailVerifiedAt?: ISODate | null;
   role: "user" | "admin";
   formDataVerbosity: FormDataVerbosity;
   saveHighlightClips: boolean;
